@@ -6,7 +6,7 @@
  * before the usage dialog and any spending, which is early enough.
  */
 
-import { MODULE_ID, t, midiActive } from './constants.mjs';
+import { MODULE_ID, t, midiActive, reportFailure } from './constants.mjs';
 import { readyDialog } from './ready.mjs';
 
 /** Actor uuid → the token it was armed from. Per client: arming and using happen on one. */
@@ -54,7 +54,7 @@ function capture(activity) {
     if (!isArmed(actor) || releasing.has(actor.uuid)) return false;
     const token = armed.get(actor.uuid);
     disarm(actor, { quiet: true });
-    readyDialog(actor, { activity: realActivity(activity), token: token ?? undefined });
+    readyDialog(actor, { activity: realActivity(activity), token: token ?? undefined }).catch(err => reportFailure('Ready', err));
     return true;
 }
 

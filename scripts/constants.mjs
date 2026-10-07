@@ -31,3 +31,9 @@ export const readiedData = (effect) => effect?.flags?.[MODULE_ID]?.readied;
 
 /** The actor's current readied effect. */
 export const readiedEffect = (actor) => actor?.effects.find(e => readiedData(e));
+
+/** Report an unexpected failure: a notice for the user, the error in the console. */
+export function reportFailure(what, err) {
+    console.error(`readied-actions | ${what} failed`, err);
+    ui.notifications.error(t(`Notify.${what}Failed`));
+}

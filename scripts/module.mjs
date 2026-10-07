@@ -1,4 +1,4 @@
-import { MODULE_ID, BEHAVIOR_TYPE, CONFIRM, t, midiActive, readiedData, readiedEffect } from './constants.mjs';
+import { MODULE_ID, BEHAVIOR_TYPE, CONFIRM, t, midiActive, readiedData, readiedEffect, reportFailure } from './constants.mjs';
 import { initSocket, registerHandler } from './socket.mjs';
 import { readyDialog, ready, createRegion, endReadied, refundReadied, holdingFor, tokenFor } from './ready.mjs';
 import { release, promptHandler } from './release.mjs';
@@ -81,7 +81,7 @@ Hooks.on('renderTokenHUD', (hud, html) => {
     button.addEventListener('contextmenu', (ev) => {
         ev.preventDefault();
         hud.close();
-        readyDialog(actor, { token: hud.document });
+        readyDialog(actor, { token: hud.document }).catch(err => reportFailure('Ready', err));
     });
     html.querySelector('.col.left')?.append(button);
 });
@@ -91,7 +91,7 @@ Hooks.on('dnd5e.getItemContextOptions', (item, options) => {
     options.push({
         label: 'READIED.Menu.Ready',
         icon: 'fa-solid fa-hourglass-half',
-        onClick: () => readyItem(item)
+        onClick: () => readyItem(item).catch(err => reportFailure('Ready', err))
     });
 });
 
@@ -106,10 +106,13 @@ Hooks.on('renderChatMessageHTML', (message, html) => {
         button.addEventListener('click', async () => {
             const live = fromUuidSync(button.dataset.effect, { strict: false });
             if (!live) return ui.notifications.info(t('Notify.Gone'));
-            switch (button.dataset.readied) {
-                case 'release': return release(live, null);
-                case 'refund': return refundReadied(live);
-                default: return endReadied(live, 'Cancelled');
+            const action = button.dataset.readied;
+            try {
+                if (action === 'release') await release(live, null);
+                else if (action === 'refund') await refundReadied(live);
+                else await endReadied(live, 'Cancelled');
+            } catch (err) {
+                reportFailure(action === 'release' ? 'Release' : 'Cancel', err);
             }
         });
     }

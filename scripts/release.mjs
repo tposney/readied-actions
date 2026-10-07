@@ -6,7 +6,7 @@
  * action can reach so a party member is not hit by mistake; midi is then told not to confirm again.
  */
 
-import { MODULE_ID, t, esc, midiActive, readiedData } from './constants.mjs';
+import { MODULE_ID, t, esc, midiActive, readiedData, reportFailure } from './constants.mjs';
 import { endReadied, announce } from './ready.mjs';
 import { hostile, inRange } from './triggers.mjs';
 import { bypass } from './arm.mjs';
@@ -140,5 +140,10 @@ export async function promptHandler({ effectUuid, tokenUuid, reason }) {
     if (!answer) return false;
     // concentration may have broken while the prompt was open
     if (!effect.parent.effects.has(effect.id)) return false;
-    return release(effect, answer.targets);
+    try {
+        return await release(effect, answer.targets);
+    } catch (err) {
+        reportFailure('Release', err);
+        return false;
+    }
 }

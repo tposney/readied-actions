@@ -105,7 +105,10 @@
       "Gone": "That readied action has ended.",
       "Armed": "{name}'s next action will be readied.",
       "Disarmed": "{name} is no longer readying an action.",
-      "SelectToken": "Select one of your tokens first."
+      "SelectToken": "Select one of your tokens first.",
+      "ReadyFailed": "Readying the action failed. The error is in the console.",
+      "ReleaseFailed": "Releasing the readied action failed. The error is in the console.",
+      "CancelFailed": "Ending the readied action failed. The error is in the console."
     },
     "Settings": {
       "PromptTimeout": {

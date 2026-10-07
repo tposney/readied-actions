@@ -7,7 +7,7 @@
  * dnd5e's `targetStart` expiry ends it at the start of the actor's next turn.
  */
 
-import { MODULE_ID, BEHAVIOR_TYPE, TRIGGERS, WHO, CONFIRM, t, esc, readiedData, readiedEffect } from './constants.mjs';
+import { MODULE_ID, BEHAVIOR_TYPE, TRIGGERS, WHO, CONFIRM, t, esc, readiedData, readiedEffect, reportFailure } from './constants.mjs';
 import { call } from './socket.mjs';
 
 const GROUPS = ['weapon', 'spell', 'feat', 'other'];
@@ -164,8 +164,7 @@ export async function readyDialog(actor, { activity = null, token = tokenFor(act
     try {
         return await ready(actor, { ...result, token, targetUuid: result.who === 'target' ? target?.uuid ?? null : null });
     } catch (err) {
-        // the warnings a player can act on are raised in ready(); anything else is a bug
-        console.error('readied-actions | readying failed', err);
+        reportFailure('Ready', err);
     }
 }
 
