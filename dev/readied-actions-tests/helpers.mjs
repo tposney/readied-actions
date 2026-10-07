@@ -18,6 +18,17 @@ export async function testMessage(id, title) {
     await ChatMessage.create({ content: `Readied Actions Test ${id}: ${title}`, flags: { [TEST_FLAG]: { marker: true } } });
 }
 
+/** Poll until `fn` returns something truthy; null after the timeout. */
+export async function until(fn, { timeout = 5000 } = {}) {
+    const end = Date.now() + timeout;
+    while (Date.now() < end) {
+        const value = fn();
+        if (value) return value;
+        await wait(100);
+    }
+    return null;
+}
+
 const dialogs = () => [...foundry.applications.instances.values()].filter(a => a.rendered && a instanceof foundry.applications.api.DialogV2);
 
 /** Wait for an open dialog containing `selector`; null after the timeout. */

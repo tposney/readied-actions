@@ -28,8 +28,10 @@ export function registerArmingTests(quench) {
                 await testMessage('1.2', 'an unarmed use goes ahead as normal');
                 this.timeout(20000);
                 const messages = game.messages.size;
-                await activity('actor1', 'Shocking Grasp').use({}, { configure: false });
-                await wait(2000);
+                const sword = activity('actor1', 'Longsword');
+                if (globalThis.MidiQOL) await MidiQOL.completeActivityUse(sword, { midiOptions: { targetUuids: [doc('Orc2').uuid], workflowOptions: { targetConfirmation: 'none' } } }, { configure: false }, {});
+                else await sword.use({}, { configure: false });
+                await wait(1000);
                 assert.isAbove(game.messages.size, messages, 'a chat card was posted');
                 assert.notOk(await findDialog('.readied-dialog', { timeout: 300 }));
             });

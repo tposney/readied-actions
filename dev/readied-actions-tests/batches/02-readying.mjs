@@ -1,4 +1,4 @@
-import { api, doc, activity, readied, regions, sandbox, testMessage, findDialog, readyFor, wait } from '../helpers.mjs';
+import { api, doc, activity, readied, regions, sandbox, testMessage, findDialog, readyFor, until, wait } from '../helpers.mjs';
 
 export function registerReadyingTests(quench) {
     quench.registerBatch('quench.readied-actions.readying', (context) => {
@@ -17,7 +17,7 @@ export function registerReadyingTests(quench) {
                 assert.equal(eff.showIcon, CONST.ACTIVE_EFFECT_SHOW_ICON.ALWAYS);
                 const [region] = regions();
                 assert.ok(region, 'zone created');
-                assert.equal(region.attachment.token, doc('actor1').id, 'attached to the token');
+                assert.equal(region.attachment.token?.id ?? region.attachment.token, doc('actor1').id, 'attached to the token');
                 assert.equal(region.shapes[0].type, 'emanation');
                 assert.equal(region.flags.dnd5e.dependentOn, eff.uuid, 'depends on the effect');
                 assert.equal(region.visibility, CONST.REGION_VISIBILITY.GAMEMASTER);
@@ -48,15 +48,20 @@ export function registerReadyingTests(quench) {
                 const readying = api().ready(actor, { activity: sg.uuid, trigger: 'manual', who: 'hostile', confirm: 'unlessHostile', token: doc('actor1') });
                 const usage = await findDialog('[name="spell.slot"]');
                 assert.ok(usage, 'dnd5e usage dialog shown');
-                usage.element.querySelector('button[type=submit], button[data-action="use"]').click();
+                const submit = await until(() => usage.element.querySelector('button[type=submit], button[data-action="use"]'));
+                assert.ok(submit, 'usage dialog has a submit button');
+                submit.click();
                 const eff = await readying;
                 assert.equal(actor.system.spells.spell3.value, before - 1, 'slot spent');
                 const data = eff.flags['readied-actions'].readied;
                 assert.equal(data.slot, 'spell3');
                 assert.equal(data.spellLevel, 3);
                 assert.deepEqual(data.deltas.actor, [{ keyPath: 'system.spells.spell3.value', delta: -1 }]);
-                const card = game.messages.contents.at(-1);
-                document.querySelector(`[data-message-id="${card.id}"] [data-readied="refund"]`).click();
+                const card = game.messages.contents.findLast(m => m.flags['readied-actions']?.card === 'Announce');
+                ui.chat.render(true);
+                const refund = await until(() => document.querySelector(`[data-message-id="${card.id}"] [data-readied="refund"]`));
+                assert.ok(refund, 'refund button on the card');
+                refund.click();
                 await wait(1500);
                 assert.equal(actor.system.spells.spell3.value, before, 'slot refunded');
                 assert.notOk(readied('actor1'), 'readied action ended');
