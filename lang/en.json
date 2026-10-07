@@ -146,7 +146,8 @@
       "unlessHostile": "Unless it is hostile",
       "always": "Always",
       "never": "Never"
-    }
+    },
+    "HoldingDescription": "Concentrating to hold the readied {name}. Losing concentration loses the spell."
   },
   "BEHAVIOR": {
     "TYPES": {

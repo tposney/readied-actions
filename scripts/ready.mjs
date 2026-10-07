@@ -161,7 +161,12 @@ export async function readyDialog(actor, { activity = null, token = tokenFor(act
         rejectClose: false
     });
     if (!result || result === 'cancel') return;
-    return ready(actor, { ...result, token, targetUuid: result.who === 'target' ? target?.uuid ?? null : null });
+    try {
+        return await ready(actor, { ...result, token, targetUuid: result.who === 'target' ? target?.uuid ?? null : null });
+    } catch (err) {
+        // the warnings a player can act on are raised in ready(); anything else is a bug
+        console.error('readied-actions | readying failed', err);
+    }
 }
 
 /**
@@ -193,6 +198,33 @@ export async function payForSpell(activity) {
         spellLevel: (activity.item.system.level ?? 0) + scaling,
         deltas: foundry.utils.getProperty(messageConfig, 'data.system.deltas') ?? null
     };
+}
+
+/**
+ * Concentrate on holding a spell. dnd5e's `beginConcentrating` refuses a spell that is not itself
+ * concentration, so the effect is built from the same status, with no duration of its own: it
+ * lasts until released, lapsed or broken.
+ */
+async function holdConcentration(actor, activity) {
+    const item = activity.item;
+    const id = CONFIG.specialStatusEffects.CONCENTRATING;
+    const status = (Array.isArray(CONFIG.statusEffects) ? CONFIG.statusEffects.find(s => s.id === id) : CONFIG.statusEffects[id]) ?? {};
+    const { id: _id, ...base } = status;
+    return ActiveEffect.implementation.create({
+        ...base,
+        name: t('HoldingName', { name: item.name }),
+        description: `<p>${t('HoldingDescription', { name: esc(item.name) })}</p>`,
+        origin: item.uuid,
+        statuses: [id, ...(status.statuses ?? [])],
+        flags: {
+            dnd5e: {
+                activity: { type: activity.type, id: activity.id, uuid: activity.uuid },
+                item: { type: item.type, id: item.id, uuid: item.uuid },
+                spellLevel: item.system.level
+            },
+            [MODULE_ID]: { holding: true }
+        }
+    }, { parent: actor });
 }
 
 /**
@@ -234,7 +266,7 @@ export async function ready(actor, config) {
 
     const previous = readiedEffect(actor);
     if (previous) await endReadied(previous);
-    if (item?.type === 'spell') holding = await actor.beginConcentrating(activity, { name: t('HoldingName', { name: item.name }) });
+    if (item?.type === 'spell') holding = await holdConcentration(actor, activity);
 
     const label = activity ? activityLabel(activity) : config.description;
     const data = {

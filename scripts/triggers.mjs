@@ -138,7 +138,9 @@ export function onTurnChange(combat, prior, current) {
     if (!game.users.activeGM?.isSelf) return;
     const ended = combat.combatants.get(prior?.combatantId)?.token;
     const started = combat.combatants.get(current?.combatantId)?.token;
-    for (const effect of readiedOnScene(combat.scene)) {
+    // a combat need not be linked to a scene; its tokens are
+    const scene = combat.scene ?? started?.parent ?? ended?.parent ?? null;
+    for (const effect of readiedOnScene(scene)) {
         const data = readiedData(effect);
         const readier = readierToken(data);
         if (data.trigger === 'turnEnd' && matches(data, readier, ended)) {

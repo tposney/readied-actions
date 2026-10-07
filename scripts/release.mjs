@@ -119,7 +119,8 @@ export async function release(effect, targets = null) {
     if (spell && data.slot) usage.spell = { slot: data.slot };
 
     if (midiActive()) {
-        const midiOptions = { workflowOptions: { castUsesReaction: true } };
+        // not an opportunity attack, which midi would make any off-turn attack; the reaction is still spent
+        const midiOptions = { workflowOptions: { castUsesReaction: true, notReaction: true } };
         if (targets) Object.assign(midiOptions, { targetUuids: targets.map(t => t.uuid), ignoreUserTargets: true });
         if (targets || data.confirm === 'never') midiOptions.workflowOptions.targetConfirmation = 'none';
         if (spell && data.spellLevel) midiOptions.spellLevel = data.spellLevel;
