@@ -1,0 +1,55 @@
+{
+  "id": "readied-actions",
+  "title": "Readied Actions",
+  "description": "The Ready action for D&D 5e: choose what to do and what sets it off, hold a readied spell with concentration, and get a prompt when the trigger happens. Movement into range stops at the edge while you decide.",
+  "version": "0.1.0",
+  "compatibility": {
+    "minimum": "14",
+    "verified": "14"
+  },
+  "authors": [
+    {
+      "name": "Tim Posney",
+      "url": "https://gitlab.com/tposney",
+      "gitlab": "tposney"
+    }
+  ],
+  "relationships": {
+    "systems": [
+      {
+        "id": "dnd5e",
+        "type": "system",
+        "compatibility": {
+          "minimum": "6.0.0"
+        }
+      }
+    ],
+    "recommends": [
+      {
+        "id": "midi-qol",
+        "type": "module",
+        "reason": "Releases run as midi-qol workflows and mark the reaction used."
+      }
+    ]
+  },
+  "documentTypes": {
+    "RegionBehavior": {
+      "trigger": {}
+    }
+  },
+  "esmodules": [
+    "scripts/module.mjs"
+  ],
+  "styles": [
+    "styles/readied.css"
+  ],
+  "socket": true,
+  "license": "LICENSE",
+  "languages": [
+    {
+      "lang": "en",
+      "name": "English",
+      "path": "lang/en.json"
+    }
+  ]
+}

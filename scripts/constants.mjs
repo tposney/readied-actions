@@ -1,0 +1,30 @@
+export const MODULE_ID = 'readied-actions';
+export const BEHAVIOR_TYPE = `${MODULE_ID}.trigger`;
+
+export const t = (key, data) => data
+    ? game.i18n.format(`READIED.${key}`, data)
+    : game.i18n.localize(`READIED.${key}`);
+
+export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+
+/** Triggers by kind; `range` ones use a region around the readied token. */
+export const TRIGGERS = {
+    enter: { range: true },
+    leave: { range: true },
+    turnStart: {},
+    turnEnd: {},
+    attack: {},
+    cast: {},
+    use: {},
+    manual: {}
+};
+
+export const WHO = ['hostile', 'any', 'ally', 'target'];
+
+export const midiActive = () => !!game.modules.get('midi-qol')?.active && !!globalThis.MidiQOL;
+
+/** Readied data on an effect, or undefined. */
+export const readiedData = (effect) => effect?.flags?.[MODULE_ID]?.readied;
+
+/** The actor's current readied effect. */
+export const readiedEffect = (actor) => actor?.effects.find(e => readiedData(e));

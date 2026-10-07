@@ -1,0 +1,130 @@
+{
+  "READIED": {
+    "EffectName": "Readied: {name}",
+    "HoldingName": "Holding {name}",
+    "HUD": {
+      "Ready": "Ready an action"
+    },
+    "Dialog": {
+      "Title": "Ready: {name}",
+      "Replaces": "This replaces {name}.",
+      "Action": "Action",
+      "Other": "Something else (describe it below)",
+      "ShowAll": "Show everything, not just actions",
+      "Slot": "Spell slot",
+      "Trigger": "Trigger",
+      "Distance": "Within",
+      "Who": "Creature",
+      "Notes": "Notes",
+      "NotesHint": "What you will do, or the exact trigger",
+      "Ready": "Ready",
+      "Cancel": "Cancel",
+      "EndConcentration": "Holding the spell needs your concentration, which ends your current concentration. Continue?"
+    },
+    "Trigger": {
+      "enter": {
+        "Label": "Comes within range",
+        "Summary": "When {who} comes within {distance} {units}."
+      },
+      "leave": {
+        "Label": "Leaves range",
+        "Summary": "When {who} leaves {distance} {units}."
+      },
+      "turnStart": {
+        "Label": "Starts its turn",
+        "Summary": "When {who} starts its turn."
+      },
+      "turnEnd": {
+        "Label": "Ends its turn",
+        "Summary": "When {who} ends its turn."
+      },
+      "attack": {
+        "Label": "Makes an attack",
+        "Summary": "When {who} makes an attack."
+      },
+      "cast": {
+        "Label": "Casts a spell",
+        "Summary": "When {who} casts a spell."
+      },
+      "use": {
+        "Label": "Does anything",
+        "Summary": "When {who} uses an action, spell or feature."
+      },
+      "manual": {
+        "Label": "I'll say when",
+        "Summary": "When you release it."
+      }
+    },
+    "Who": {
+      "hostile": "a hostile creature",
+      "any": "any creature",
+      "ally": "an ally",
+      "target": "the chosen creature",
+      "targetNamed": "{name}, your target",
+      "noTarget": "no target selected"
+    },
+    "Reason": {
+      "enter": "{name} has come within {distance} {units}.",
+      "leave": "{name} is leaving {distance} {units}.",
+      "turnStart": "{name} starts its turn.",
+      "turnEnd": "{name} ends its turn.",
+      "attack": "{name} attacked with {action}.",
+      "cast": "{name} cast {action}.",
+      "use": "{name} used {action}.",
+      "OutOfRange": "It is out of range of {action}."
+    },
+    "Prompt": {
+      "Title": "Readied action: {name}",
+      "Question": "Release {action} with your reaction?",
+      "ReactionUsed": "You have already used your reaction this round.",
+      "Release": "Release",
+      "Hold": "Hold"
+    },
+    "Card": {
+      "Announce": "{name} readies {action}",
+      "Released": "{name} releases {action}",
+      "Cancelled": "{name} no longer readies {action}",
+      "Release": "Release now",
+      "Cancel": "Cancel"
+    },
+    "Notify": {
+      "NothingReadied": "Choose an action, or describe what you will do.",
+      "NoTarget": "Target the creature first.",
+      "NoToken": "A range trigger needs the creature's token on the scene.",
+      "NoSlot": "No spell slot left to ready {name}.",
+      "NoRegion": "No GM is connected, so the range trigger isn't watched.",
+      "Gone": "That readied action has ended."
+    },
+    "Settings": {
+      "PromptTimeout": {
+        "Name": "Prompt timeout (seconds)",
+        "Hint": "How long the release prompt waits before holding the action. 0 waits until answered."
+      }
+    },
+    "Range": {
+      "Reach": "{name}: reach {distance} {units}.",
+      "Touch": "{name}: touch, {distance} {units}.",
+      "Area": "{name}: an area {distance} {units} from you.",
+      "Range": "{name}: range {distance} {units}.",
+      "Default": "{name} has no range of its own.",
+      "Beyond": "Beyond this, the prompt warns that it is out of range.",
+      "RangeLong": "{name}: range {distance}/{long} {units}; beyond {distance} {units} at disadvantage."
+    }
+  },
+  "BEHAVIOR": {
+    "TYPES": {
+      "readied-actions.trigger": {
+        "label": "Readied Action Trigger",
+        "hint": "Asks a readied creature whether to release its action when another creature crosses this zone.",
+        "FIELDS": {
+          "effectUuid": {
+            "label": "Readied effect"
+          },
+          "mode": {
+            "label": "Trigger"
+          }
+        }
+      }
+    }
+  }
+}
