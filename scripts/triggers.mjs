@@ -6,8 +6,10 @@
  */
 
 import { MODULE_ID, BEHAVIOR_TYPE, TRIGGERS, t, midiActive, readiedData, readiedEffect } from './constants.mjs';
-import { activityReach } from './ready.mjs';
+import { activityReach, hostile, matches } from './logic.mjs';
 import { call, deciderFor } from './socket.mjs';
+
+export { hostile, matches };
 
 /** The wait for an answer, beyond the prompt's own timeout, before movement resumes regardless. */
 const ANSWER_GRACE = 120;
@@ -15,23 +17,6 @@ const ANSWER_GRACE = 120;
 const pending = new Set();
 
 const readierToken = (data) => fromUuidSync(data.tokenUuid ?? '', { strict: false });
-
-/** Are two tokens on opposite sides? A neutral readier treats anyone non-neutral as hostile. */
-export function hostile(readier, other) {
-    const a = readier?.disposition ?? 0;
-    const b = other?.disposition ?? 0;
-    if (a === 0) return b !== 0;
-    return a * b < 0;
-}
-
-/** Does the other token pass the readied action's "who"? */
-export function matches(data, readier, other) {
-    if (!other || other.uuid === readier?.uuid || other.actor === readier?.actor) return false;
-    if (data.who === 'target') return other.uuid === data.targetUuid;
-    if (data.who === 'any') return true;
-    if (data.who === 'ally') return (readier?.disposition ?? 0) !== 0 && readier.disposition === other.disposition;
-    return hostile(readier, other);
-}
 
 /** Edge-to-edge distance between two tokens, in scene units, without midi. */
 function tokenDistance(a, b) {

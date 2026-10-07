@@ -8,17 +8,12 @@
 
 import { MODULE_ID, t, esc, midiActive, readiedData, reportFailure } from './constants.mjs';
 import { endReadied, announce } from './ready.mjs';
-import { hostile, inRange } from './triggers.mjs';
+import { inRange } from './triggers.mjs';
+import { hostile, needsConfirm } from './logic.mjs';
 import { bypass } from './arm.mjs';
 
 /** Does the activity choose its targets by placing an area? */
 const placesArea = (activity) => !!activity?.target?.template?.type;
-
-function needsConfirm(data, readier, trigger) {
-    if (data.confirm === 'always') return true;
-    if (data.confirm === 'never') return false;
-    return !trigger || !hostile(readier, trigger);
-}
 
 /** Creatures the readied action can reach, the trigger first. */
 function candidates(data, readier, trigger) {

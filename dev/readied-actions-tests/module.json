@@ -1,0 +1,16 @@
+{
+  "id": "readied-actions-tests",
+  "title": "Readied Actions Test Suite",
+  "description": "Quench tests for Readied Actions. Development only: enable in the quench test world with \"test scene\" active.",
+  "version": "1.0.0",
+  "authors": [{ "name": "Tim Posney" }],
+  "compatibility": { "minimum": "14", "verified": "14", "maximum": "14" },
+  "esmodules": ["main.mjs"],
+  "relationships": {
+    "systems": [{ "id": "dnd5e", "type": "system", "compatibility": { "minimum": "6.0.0" } }],
+    "requires": [
+      { "id": "readied-actions", "type": "module" },
+      { "id": "quench", "type": "module" }
+    ]
+  }
+}

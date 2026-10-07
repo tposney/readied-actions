@@ -9,6 +9,7 @@
 
 import { MODULE_ID, BEHAVIOR_TYPE, TRIGGERS, WHO, CONFIRM, t, esc, readiedData, readiedEffect, reportFailure } from './constants.mjs';
 import { call } from './socket.mjs';
+import { activityReach } from './logic.mjs';
 
 const GROUPS = ['weapon', 'spell', 'feat', 'other'];
 const groupOf = (item) => item.type === 'weapon' ? 'weapon' : item.type === 'spell' ? 'spell' : item.type === 'feat' ? 'feat' : 'other';
@@ -39,25 +40,7 @@ export function readyChoices(actor, { all = false } = {}) {
     return out.sort((a, b) => (b.favourite - a.favourite) || a.label.localeCompare(b.label, game.i18n.lang));
 }
 
-/**
- * How far the readied activity reaches: melee reach, touch, the area of a self-range activity, or
- * normal range. `source` names which, for the dialog's note.
- * @returns {{distance: number, long: number|null, source: string}}
- */
-export function activityReach(activity) {
-    if (!activity) return { distance: 5, long: null, source: 'Default' };
-    const range = activity.range ?? {};
-    const melee = activity.type === 'attack' && activity.attack?.type?.value === 'melee';
-    if (melee) return { distance: Number(range.reach) || 5, long: null, source: 'Reach' };
-    if (range.units === 'touch') return { distance: Number(range.reach) || 5, long: null, source: 'Touch' };
-    if (range.units === 'self') {
-        const size = Number(activity.target?.template?.size);
-        return size ? { distance: size, long: null, source: 'Area' } : { distance: 5, long: null, source: 'Default' };
-    }
-    const normal = Number(range.value);
-    if (normal) return { distance: normal, long: Number(range.long) || null, source: 'Range' };
-    return { distance: 30, long: null, source: 'Default' };
-}
+export { activityReach } from './logic.mjs';
 
 export const defaultDistance = (activity) => activityReach(activity).distance;
 

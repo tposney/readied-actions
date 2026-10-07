@@ -52,3 +52,11 @@ release it with your reaction.
 - **Required:** Foundry v14 and dnd5e 6.
 - **Recommended:** midi-qol, which runs the release as a workflow, spends the reaction and cleans up the held concentration. With midi, the armed use is caught through libWrapper, which midi requires; without midi, through dnd5e's `preUseActivity`.
 - **Needed for range triggers:** a GM must be connected, because only GMs can create regions with behaviours.
+
+## Development
+
+- **`npm test`:** unit tests of the pure rules in `scripts/logic.mjs` (node).
+- **`dev/readied-actions-tests/`:** the Quench suite, a separate development module.
+  - **Setup:** symlink it into the world's `Data/modules`, enable it with Quench, and make "test scene" active. Foundry finds new module folders only when the server starts.
+  - **Behaviour:** each test restores the world afterwards. Tests needing midi-qol are skipped without it.
+- **`npm run package`:** builds `dist/readied-actions.zip` with only the released files. Tests, `dev/`, `build/` and `docs/` stay out.
