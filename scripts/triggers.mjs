@@ -14,17 +14,23 @@ const ANSWER_GRACE = 120;
 
 const pending = new Set();
 
+const readierToken = (data) => fromUuidSync(data.tokenUuid ?? '', { strict: false });
+
+/** Are two tokens on opposite sides? A neutral readier treats anyone non-neutral as hostile. */
+export function hostile(readier, other) {
+    const a = readier?.disposition ?? 0;
+    const b = other?.disposition ?? 0;
+    if (a === 0) return b !== 0;
+    return a * b < 0;
+}
+
 /** Does the other token pass the readied action's "who"? */
 export function matches(data, readier, other) {
     if (!other || other.uuid === readier?.uuid || other.actor === readier?.actor) return false;
     if (data.who === 'target') return other.uuid === data.targetUuid;
     if (data.who === 'any') return true;
-    const a = readier?.disposition ?? 0;
-    const b = other.disposition;
-    if (data.who === 'ally') return a !== 0 && a === b;
-    // hostile
-    if (a === 0) return b !== 0;
-    return a * b < 0;
+    if (data.who === 'ally') return (readier?.disposition ?? 0) !== 0 && readier.disposition === other.disposition;
+    return hostile(readier, other);
 }
 
 /** Edge-to-edge distance between two tokens, in scene units, without midi. */
@@ -67,7 +73,8 @@ export async function requestRelease(effect, trigger, reason) {
     try {
         const seconds = game.settings.get(MODULE_ID, 'promptTimeout');
         const timeout = seconds > 0 ? (seconds + ANSWER_GRACE) * 1000 : 0;
-        return await call(deciderFor(effect.parent), 'prompt', { effectUuid: effect.uuid, tokenUuid: trigger?.uuid ?? null, reason }, timeout);
+        const scene = trigger?.parent ?? readierToken(data)?.parent ?? null;
+        return await call(deciderFor(effect.parent, scene), 'prompt', { effectUuid: effect.uuid, tokenUuid: trigger?.uuid ?? null, reason }, timeout);
     } finally {
         pending.delete(effect.uuid);
     }
@@ -82,8 +89,6 @@ export function readiedOnScene(scene) {
     }
     return [...out.values()];
 }
-
-const readierToken = (data) => fromUuidSync(data.tokenUuid ?? '', { strict: false });
 
 export class ReadiedTriggerBehavior extends foundry.data.regionBehaviors.RegionBehaviorType {
     static LOCALIZATION_PREFIXES = [`BEHAVIOR.TYPES.${BEHAVIOR_TYPE}`, 'BEHAVIOR.TYPES.base'];

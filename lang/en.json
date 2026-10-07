@@ -3,7 +3,9 @@
     "EffectName": "Readied: {name}",
     "HoldingName": "Holding {name}",
     "HUD": {
-      "Ready": "Ready an action"
+      "Ready": "Ready an action",
+      "Hint": "Click: ready your next action. Right-click: choose from a list.",
+      "Armed": "Your next action will be readied. Click to cancel."
     },
     "Dialog": {
       "Title": "Ready: {name}",
@@ -11,7 +13,6 @@
       "Action": "Action",
       "Other": "Something else (describe it below)",
       "ShowAll": "Show everything, not just actions",
-      "Slot": "Spell slot",
       "Trigger": "Trigger",
       "Distance": "Within",
       "Who": "Creature",
@@ -19,7 +20,9 @@
       "NotesHint": "What you will do, or the exact trigger",
       "Ready": "Ready",
       "Cancel": "Cancel",
-      "EndConcentration": "Holding the spell needs your concentration, which ends your current concentration. Continue?"
+      "EndConcentration": "Holding the spell needs your concentration, which ends your current concentration. Continue?",
+      "Search": "Search",
+      "Confirm": "Confirm target"
     },
     "Trigger": {
       "enter": {
@@ -78,27 +81,40 @@
       "Question": "Release {action} with your reaction?",
       "ReactionUsed": "You have already used your reaction this round.",
       "Release": "Release",
-      "Hold": "Hold"
+      "Hold": "Hold",
+      "Target": "Target",
+      "MyTargets": "My current targets ({count})",
+      "Trigger": "(set it off)",
+      "NotHostile": "not hostile",
+      "PlaceArea": "You will place the area."
     },
     "Card": {
       "Announce": "{name} readies {action}",
       "Released": "{name} releases {action}",
       "Cancelled": "{name} no longer readies {action}",
       "Release": "Release now",
-      "Cancel": "Cancel"
+      "Cancel": "Cancel",
+      "Refund": "Refund",
+      "Refunded": "{name}'s readied {action} is refunded"
     },
     "Notify": {
       "NothingReadied": "Choose an action, or describe what you will do.",
       "NoTarget": "Target the creature first.",
       "NoToken": "A range trigger needs the creature's token on the scene.",
-      "NoSlot": "No spell slot left to ready {name}.",
       "NoRegion": "No GM is connected, so the range trigger isn't watched.",
-      "Gone": "That readied action has ended."
+      "Gone": "That readied action has ended.",
+      "Armed": "{name}'s next action will be readied.",
+      "Disarmed": "{name} is no longer readying an action.",
+      "SelectToken": "Select one of your tokens first."
     },
     "Settings": {
       "PromptTimeout": {
         "Name": "Prompt timeout (seconds)",
         "Hint": "How long the release prompt waits before holding the action. 0 waits until answered."
+      },
+      "ConfirmTarget": {
+        "Name": "Confirm target on release",
+        "Hint": "The default for new readied actions: when releasing asks which creature to target. Each readied action can change it."
       }
     },
     "Range": {
@@ -109,6 +125,27 @@
       "Default": "{name} has no range of its own.",
       "Beyond": "Beyond this, the prompt warns that it is out of range.",
       "RangeLong": "{name}: range {distance}/{long} {units}; beyond {distance} {units} at disadvantage."
+    },
+    "Menu": {
+      "Ready": "Ready"
+    },
+    "Keybinding": {
+      "Arm": {
+        "Name": "Ready the next action",
+        "Hint": "The selected token's next action is readied instead of used. Press again to cancel."
+      }
+    },
+    "Group": {
+      "weapon": "Weapons",
+      "spell": "Spells",
+      "feat": "Features",
+      "other": "Other",
+      "described": "Something else"
+    },
+    "Confirm": {
+      "unlessHostile": "Unless it is hostile",
+      "always": "Always",
+      "never": "Never"
     }
   },
   "BEHAVIOR": {

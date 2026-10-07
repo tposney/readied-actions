@@ -1,26 +1,73 @@
 /**
- * Asking whether to release, and releasing. Both run on the deciding user's client.
+ * Asking whether to release, choosing the target, and releasing. Runs on the deciding user's client.
+ *
+ * The creature that set off the trigger is the target. When the readied action's "confirm target"
+ * calls for it (always, or unless that creature is hostile), the prompt lists the creatures the
+ * action can reach so a party member is not hit by mistake; midi is then told not to confirm again.
  */
 
 import { MODULE_ID, t, esc, midiActive, readiedData } from './constants.mjs';
 import { endReadied, announce } from './ready.mjs';
+import { hostile, inRange } from './triggers.mjs';
+import { bypass } from './arm.mjs';
+
+/** Does the activity choose its targets by placing an area? */
+const placesArea = (activity) => !!activity?.target?.template?.type;
+
+function needsConfirm(data, readier, trigger) {
+    if (data.confirm === 'always') return true;
+    if (data.confirm === 'never') return false;
+    return !trigger || !hostile(readier, trigger);
+}
+
+/** Creatures the readied action can reach, the trigger first. */
+function candidates(data, readier, trigger) {
+    const scene = trigger?.parent ?? readier?.parent;
+    const out = [];
+    for (const token of scene?.tokens ?? []) {
+        if (token === readier || (token.hidden && !game.user.isGM)) continue;
+        if (token !== trigger && !inRange(data, token)) continue;
+        out.push(token);
+    }
+    return out.sort((a, b) => (b === trigger) - (a === trigger) || a.name.localeCompare(b.name));
+}
 
 /**
- * Ask the user whether to release. Closes as "hold" after the timeout setting.
- * @returns {Promise<boolean>}
+ * Ask whether to release, and at whom. Closes as "hold" after the timeout setting.
+ * @returns {Promise<{targets: TokenDocument[]|null}|null>}  null to hold; targets null for the user's own
  */
-export async function confirmRelease(effect, reason) {
+export async function confirmRelease(effect, trigger, reason) {
     const actor = effect.parent;
     const data = readiedData(effect);
+    const readier = fromUuidSync(data.tokenUuid ?? '', { strict: false });
+    const activity = data.activityUuid ? fromUuidSync(data.activityUuid, { strict: false }) : null;
     const seconds = game.settings.get(MODULE_ID, 'promptTimeout');
     const used = midiActive() && MidiQOL.hasUsedReaction(actor);
+    const pick = activity && !placesArea(activity) && needsConfirm(data, readier, trigger);
+
+    let picker = '';
+    if (pick) {
+        const list = candidates(data, readier, trigger);
+        const own = game.user.targets.size ? `<label class="readied-target"><input type="radio" name="target" value="user"> ${t('Prompt.MyTargets', { count: game.user.targets.size })}</label>` : '';
+        picker = `<fieldset class="readied-targets"><legend>${t('Prompt.Target')}</legend>
+            ${list.map((tok, i) => `<label class="readied-target"><input type="radio" name="target" value="${esc(tok.uuid)}"${i === 0 ? ' checked' : ''}>
+                <img src="${esc(tok.texture.src)}" alt=""> ${esc(tok.name)}${tok === trigger ? ` <span class="hint">${t('Prompt.Trigger')}</span>` : ''}
+                ${hostile(readier, tok) ? '' : ` <span class="readied-friend">${t('Prompt.NotHostile')}</span>`}</label>`).join('')}
+            ${own}</fieldset>`;
+    } else if (placesArea(activity)) {
+        picker = `<p class="hint">${t('Prompt.PlaceArea')}</p>`;
+    }
+
     const choice = await foundry.applications.api.DialogV2.wait({
         window: { title: t('Prompt.Title', { name: actor.name }), icon: 'fa-solid fa-bolt' },
-        content: `<p>${esc(reason)}</p>
+        content: `<div class="readied-prompt"><p>${esc(reason)}</p>
             <p>${t('Prompt.Question', { action: `<strong>${esc(data.label)}</strong>` })}</p>
-            ${used ? `<p class="hint">${t('Prompt.ReactionUsed')}</p>` : ''}`,
+            ${used ? `<p class="hint">${t('Prompt.ReactionUsed')}</p>` : ''}${picker}</div>`,
         buttons: [
-            { action: 'release', label: t('Prompt.Release'), icon: 'fa-solid fa-bolt', default: true },
+            {
+                action: 'release', label: t('Prompt.Release'), icon: 'fa-solid fa-bolt', default: true,
+                callback: (event, button) => new foundry.applications.ux.FormDataExtended(button.form).object.target ?? 'trigger'
+            },
             { action: 'hold', label: t('Prompt.Hold'), icon: 'fa-solid fa-hourglass-half' }
         ],
         render: (event, dialog) => {
@@ -28,16 +75,32 @@ export async function confirmRelease(effect, reason) {
         },
         rejectClose: false
     });
-    return choice === 'release';
+    if (!choice || choice === 'hold') return null;
+    if (choice === 'user') return { targets: null };
+    if (choice === 'trigger') return { targets: trigger ? [trigger] : null };
+    const chosen = fromUuidSync(choice, { strict: false });
+    return { targets: chosen ? [chosen] : null };
+}
+
+/** Target tokens on this client for a use, and put the user's own targets back afterwards. */
+async function withTargets(tokens, fn) {
+    if (!tokens) return fn();
+    const previous = [...game.user.targets].map(t => t.id);
+    const ids = tokens.filter(t => t.parent === canvas.scene).map(t => t.id);
+    canvas.tokens.setTargets(ids);
+    try {
+        return await fn();
+    } finally {
+        canvas.tokens.setTargets(previous);
+    }
 }
 
 /**
- * Release a readied action as a reaction. The trigger creature becomes the target; without one the
- * user's own targets are used.
+ * Release a readied action as a reaction.
  * @param {ActiveEffect} effect
- * @param {TokenDocument|null} [trigger]
+ * @param {TokenDocument[]|null} [targets]  null uses the user's own targets
  */
-export async function release(effect, trigger = null) {
+export async function release(effect, targets = null) {
     const data = readiedData(effect);
     if (!data) return false;
     const actor = effect.parent;
@@ -50,16 +113,19 @@ export async function release(effect, trigger = null) {
         if (midiActive() && !MidiQOL.hasUsedReaction(actor)) await MidiQOL.setReactionUsed(actor);
         return true;
     }
+    // a readied spell was paid for when readied
+    const spell = activity.item.type === 'spell';
+    const usage = spell ? { consume: false, scaling: data.scaling } : {};
+    if (spell && data.slot) usage.spell = { slot: data.slot };
+
     if (midiActive()) {
         const midiOptions = { workflowOptions: { castUsesReaction: true } };
-        if (trigger) Object.assign(midiOptions, { targetUuids: [trigger.uuid], ignoreUserTargets: true });
-        if (data.spellLevel) midiOptions.spellLevel = data.spellLevel;
-        await MidiQOL.completeActivityUse(activity, { consume: { spellSlot: false }, midiOptions }, { configure: false }, {});
+        if (targets) Object.assign(midiOptions, { targetUuids: targets.map(t => t.uuid), ignoreUserTargets: true });
+        if (targets || data.confirm === 'never') midiOptions.workflowOptions.targetConfirmation = 'none';
+        if (spell && data.spellLevel) midiOptions.spellLevel = data.spellLevel;
+        await bypass(actor, () => MidiQOL.completeActivityUse(activity, { ...usage, midiOptions }, { configure: false }, {}));
     } else {
-        if (trigger && trigger.parent === canvas.scene) canvas.tokens.setTargets([trigger.id]);
-        const usage = { consume: { spellSlot: false } };
-        if (data.slot) usage.spell = { slot: data.slot };
-        await activity.use(usage, { configure: false });
+        await bypass(actor, () => withTargets(targets, () => activity.use(usage, { configure: false })));
     }
     return true;
 }
@@ -68,9 +134,10 @@ export async function release(effect, trigger = null) {
 export async function promptHandler({ effectUuid, tokenUuid, reason }) {
     const effect = fromUuidSync(effectUuid, { strict: false });
     if (!readiedData(effect)) return false;
-    if (!await confirmRelease(effect, reason)) return false;
+    const trigger = tokenUuid ? fromUuidSync(tokenUuid, { strict: false }) : null;
+    const answer = await confirmRelease(effect, trigger, reason);
+    if (!answer) return false;
     // concentration may have broken while the prompt was open
     if (!effect.parent.effects.has(effect.id)) return false;
-    const trigger = tokenUuid ? fromUuidSync(tokenUuid, { strict: false }) : null;
-    return release(effect, trigger);
+    return release(effect, answer.targets);
 }

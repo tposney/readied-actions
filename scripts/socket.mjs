@@ -51,8 +51,12 @@ export async function call(user, name, data, timeout = 0) {
     });
 }
 
-/** The user who decides for an actor: its active player owner, else the active GM. */
-export function deciderFor(actor) {
-    const players = game.users.filter(u => u.active && !u.isGM && actor.testUserPermission(u, 'OWNER'));
+/**
+ * The user who decides for an actor: its active player owner viewing the scene, else the active GM.
+ * Releasing may target tokens and place areas, which needs the scene on the canvas.
+ */
+export function deciderFor(actor, scene = null) {
+    const players = game.users.filter(u => u.active && !u.isGM && actor.testUserPermission(u, 'OWNER')
+        && (!scene || u.viewedScene === scene.id));
     return players.find(u => u.character?.id === actor.id) ?? players[0] ?? game.users.activeGM;
 }

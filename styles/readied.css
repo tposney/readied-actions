@@ -3,3 +3,10 @@
 .readied-card .readied-buttons { display: flex; gap: .4rem; }
 .readied-card .readied-buttons button { flex: 1; }
 .readied-card .hint { font-size: var(--font-size-12); opacity: .8; }
+.readied-dialog .readied-what { display: flex; align-items: center; gap: .4rem; margin: 0 0 .5rem; }
+.readied-dialog .readied-what img { width: 32px; height: 32px; border: none; }
+.readied-dialog select[size] { width: 100%; height: auto; }
+.readied-prompt .readied-targets { display: flex; flex-direction: column; gap: .2rem; margin: .4rem 0 0; }
+.readied-prompt .readied-target { display: flex; align-items: center; gap: .35rem; }
+.readied-prompt .readied-target img { width: 24px; height: 24px; border: none; }
+.readied-prompt .readied-friend { color: var(--color-level-warning, #b26a00); font-size: var(--font-size-12); }

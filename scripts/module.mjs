@@ -1,8 +1,20 @@
-import { MODULE_ID, BEHAVIOR_TYPE, t, midiActive, readiedData, readiedEffect } from './constants.mjs';
+import { MODULE_ID, BEHAVIOR_TYPE, CONFIRM, t, midiActive, readiedData, readiedEffect } from './constants.mjs';
 import { initSocket, registerHandler } from './socket.mjs';
-import { openReadyDialog, ready, createRegion, endReadied, holdingFor } from './ready.mjs';
+import { readyDialog, ready, createRegion, endReadied, refundReadied, holdingFor, tokenFor } from './ready.mjs';
 import { release, promptHandler } from './release.mjs';
 import { ReadiedTriggerBehavior, onTurnChange, registerActivityHooks } from './triggers.mjs';
+import { arm, disarm, isArmed, toggleArmed, registerCapture } from './arm.mjs';
+
+/** Ready an item: straight to the trigger dialog, or through dnd5e's activity choice. */
+async function readyItem(item) {
+    const actor = item.actor;
+    const activities = item.system.activities;
+    if (!actor || !activities?.size) return;
+    if (activities.size === 1) return readyDialog(actor, { activity: activities.contents[0] });
+    arm(actor, tokenFor(actor));
+    const used = await item.use();
+    if (isArmed(actor) && !used) disarm(actor, { quiet: true });
+}
 
 Hooks.once('init', () => {
     CONFIG.RegionBehavior.dataModels[BEHAVIOR_TYPE] = ReadiedTriggerBehavior;
@@ -14,8 +26,26 @@ Hooks.once('init', () => {
         scope: 'world', config: true, type: Number, default: 30,
         range: { min: 0, max: 300, step: 5 }
     });
+    game.settings.register(MODULE_ID, 'confirmTarget', {
+        name: 'READIED.Settings.ConfirmTarget.Name',
+        hint: 'READIED.Settings.ConfirmTarget.Hint',
+        scope: 'world', config: true, type: String, default: 'unlessHostile',
+        choices: Object.fromEntries(CONFIRM.map(k => [k, `READIED.Confirm.${k}`]))
+    });
 
-    game.modules.get(MODULE_ID).api = { openReadyDialog, ready, release, endReadied, readiedEffect };
+    game.keybindings.register(MODULE_ID, 'arm', {
+        name: 'READIED.Keybinding.Arm.Name',
+        hint: 'READIED.Keybinding.Arm.Hint',
+        editable: [],
+        onDown: () => {
+            const token = canvas.tokens?.controlled[0];
+            if (!token?.actor?.isOwner) return ui.notifications.warn(t('Notify.SelectToken'));
+            toggleArmed(token.actor, token.document);
+            return true;
+        }
+    });
+
+    game.modules.get(MODULE_ID).api = { arm, disarm, isArmed, readyDialog, readyItem, ready, release, endReadied, readiedEffect };
 });
 
 Hooks.once('ready', () => {
@@ -23,6 +53,7 @@ Hooks.once('ready', () => {
     registerHandler('prompt', promptHandler);
     registerHandler('createRegion', (data) => game.user.isGM ? createRegion(data) : null);
     registerActivityHooks();
+    registerCapture();
 });
 
 Hooks.on('combatTurnChange', onTurnChange);
@@ -34,35 +65,52 @@ Hooks.on('deleteActiveEffect', (effect) => {
     if (holding && !holding.getDependents().length) holding.delete();
 });
 
+// click arms the next use; right-click opens the list
 Hooks.on('renderTokenHUD', (hud, html) => {
     const actor = hud.document?.actor;
     if (!actor?.isOwner) return;
     const readied = readiedEffect(actor);
+    const armed = isArmed(actor);
     const button = document.createElement('button');
     button.type = 'button';
-    button.className = `control-icon${readied ? ' active' : ''}`;
-    button.dataset.tooltip = readied ? readied.name : t('HUD.Ready');
-    button.setAttribute('aria-label', button.dataset.tooltip);
-    button.innerHTML = '<i class="fa-solid fa-hourglass-half" inert></i>';
-    button.addEventListener('click', () => {
+    button.className = `control-icon${armed || readied ? ' active' : ''}`;
+    button.dataset.tooltip = armed ? t('HUD.Armed') : readied ? `${readied.name}<br>${t('HUD.Hint')}` : t('HUD.Hint');
+    button.setAttribute('aria-label', t('HUD.Ready'));
+    button.innerHTML = `<i class="fa-solid ${armed ? 'fa-hourglass-start' : 'fa-hourglass-half'}" inert></i>`;
+    button.addEventListener('click', () => toggleArmed(actor, hud.document));
+    button.addEventListener('contextmenu', (ev) => {
+        ev.preventDefault();
         hud.close();
-        openReadyDialog(actor, { token: hud.document });
+        readyDialog(actor, { token: hud.document });
     });
     html.querySelector('.col.left')?.append(button);
+});
+
+Hooks.on('dnd5e.getItemContextOptions', (item, options) => {
+    if (!item.actor?.isOwner || !item.system.activities?.size) return;
+    options.push({
+        label: 'READIED.Menu.Ready',
+        icon: 'fa-solid fa-hourglass-half',
+        onClick: () => readyItem(item)
+    });
 });
 
 Hooks.on('renderChatMessageHTML', (message, html) => {
     for (const button of html.querySelectorAll('[data-readied]')) {
         const effect = fromUuidSync(button.dataset.effect, { strict: false });
-        if (!effect?.isOwner) {
+        if (!effect?.isOwner || ('gm' in button.dataset && !game.user.isGM)) {
             button.disabled = true;
+            if ('gm' in button.dataset) button.hidden = !game.user.isGM;
             continue;
         }
         button.addEventListener('click', async () => {
             const live = fromUuidSync(button.dataset.effect, { strict: false });
             if (!live) return ui.notifications.info(t('Notify.Gone'));
-            if (button.dataset.readied === 'release') await release(live, null);
-            else await endReadied(live, 'Cancelled');
+            switch (button.dataset.readied) {
+                case 'release': return release(live, null);
+                case 'refund': return refundReadied(live);
+                default: return endReadied(live, 'Cancelled');
+            }
         });
     }
 });

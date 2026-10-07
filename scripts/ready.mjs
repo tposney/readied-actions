@@ -1,40 +1,42 @@
 /**
- * Readying: the dialog, the readied effect on the actor, and ending it.
+ * Readying: the dialog, paying for a readied spell, the readied effect, and ending it.
  *
  * The readied effect is the record. Its trigger region depends on it, so deleting the effect
  * cancels the readied action; a readied spell's effect has the holding concentration as origin and
- * dependentOn, so losing concentration ends it and midi ends the concentration once it is gone.
+ * dependentOn, so losing concentration ends it, and midi ends the concentration once it is gone.
  * dnd5e's `targetStart` expiry ends it at the start of the actor's next turn.
  */
 
-import { MODULE_ID, BEHAVIOR_TYPE, TRIGGERS, WHO, t, esc, readiedData, readiedEffect } from './constants.mjs';
+import { MODULE_ID, BEHAVIOR_TYPE, TRIGGERS, WHO, CONFIRM, t, esc, readiedData, readiedEffect } from './constants.mjs';
 import { call } from './socket.mjs';
 
-/** Activities an actor can ready, by default those that take an action. */
+const GROUPS = ['weapon', 'spell', 'feat', 'other'];
+const groupOf = (item) => item.type === 'weapon' ? 'weapon' : item.type === 'spell' ? 'spell' : item.type === 'feat' ? 'feat' : 'other';
+
+/** Is the item ready to hand: an equipped weapon, a castable spell, anything else as is. */
+function usable(item) {
+    if (item.type === 'weapon' || item.type === 'equipment') return item.system.equipped !== false;
+    if (item.type === 'spell') return !item.system.canPrepare || item.system.prepared > 0 || item.system.level === 0;
+    return true;
+}
+
+/** Activities for the fallback list, favourites first. */
 export function readyChoices(actor, { all = false } = {}) {
+    const favourites = new Set((actor.system.favorites ?? []).map(f => f.id));
     const out = [];
     for (const item of actor.items) {
         const activities = item.system.activities;
-        if (!activities?.size) continue;
+        if (!activities?.size || (!all && !usable(item))) continue;
         for (const activity of activities) {
             if (!all && activity.activation?.type !== 'action') continue;
-            out.push({ uuid: activity.uuid, label: activities.size > 1 ? `${item.name}: ${activity.name}` : item.name });
+            const favourite = favourites.has(item.getRelativeUUID(actor)) || favourites.has(activity.relativeUUID);
+            out.push({
+                uuid: activity.uuid, group: groupOf(item), favourite,
+                label: activities.size > 1 ? `${item.name}: ${activity.name}` : item.name
+            });
         }
     }
-    return out.sort((a, b) => a.label.localeCompare(b.label, game.i18n.lang));
-}
-
-/** Slots a readied spell can be cast with; empty when it needs none. */
-export function slotChoices(actor, activity) {
-    const item = activity?.item;
-    if (item?.type !== 'spell' || !activity.requiresSpellSlot) return [];
-    const out = [];
-    for (const [key, slot] of Object.entries(actor.system.spells ?? {})) {
-        if (!slot?.max || !(slot.value > 0) || !(slot.level >= item.system.level)) continue;
-        const name = key === 'pact' ? game.i18n.localize(CONFIG.DND5E.spellcasting.pact?.label ?? 'pact') : (CONFIG.DND5E.spellLevels[slot.level] ?? key);
-        out.push({ key, level: slot.level, label: `${name} (${slot.value}/${slot.max})` });
-    }
-    return out.sort((a, b) => a.level - b.level);
+    return out.sort((a, b) => (b.favourite - a.favourite) || a.label.localeCompare(b.label, game.i18n.lang));
 }
 
 /**
@@ -59,6 +61,8 @@ export function activityReach(activity) {
 
 export const defaultDistance = (activity) => activityReach(activity).distance;
 
+export const activityLabel = (activity) => activity.item.system.activities.size > 1 ? `${activity.item.name}: ${activity.name}` : activity.item.name;
+
 export function describeTrigger(data) {
     const who = t(`Who.${data.who}`);
     return t(`Trigger.${data.trigger}.Summary`, { who, distance: data.distance, units: canvas.scene?.grid.units ?? '' });
@@ -72,66 +76,83 @@ export function tokenFor(actor) {
 const option = (value, label, selected) => `<option value="${esc(value)}"${selected ? ' selected' : ''}>${esc(label)}</option>`;
 
 /**
- * Ask what to ready and when, then ready it.
+ * Ask when to release, then ready. Given an activity (an armed use, the item menu) only the
+ * trigger is asked; without one the dialog also offers a short list to choose from.
  * @param {Actor5e} actor
  * @param {object} [options]
+ * @param {Activity} [options.activity]
  * @param {TokenDocument} [options.token]
  */
-export async function openReadyDialog(actor, { token = tokenFor(actor) } = {}) {
+export async function readyDialog(actor, { activity = null, token = tokenFor(actor) } = {}) {
     if (!actor?.isOwner) return;
     const existing = readiedEffect(actor);
-    let all = false;
     const target = game.user.targets.first()?.document ?? null;
+    const confirmDefault = game.settings.get(MODULE_ID, 'confirmTarget');
+    let all = false;
 
-    const content = () => {
+    const choiceList = () => {
         const choices = readyChoices(actor, { all });
-        const triggers = Object.keys(TRIGGERS).map(k => option(k, t(`Trigger.${k}.Label`), k === 'enter')).join('');
-        const who = WHO.map(k => option(k, k === 'target' ? t('Who.targetNamed', { name: target?.name ?? t('Who.noTarget') }) : t(`Who.${k}`), k === 'hostile')).join('');
-        return `<div class="readied-dialog">
-            ${existing ? `<p class="hint">${t('Dialog.Replaces', { name: esc(existing.name) })}</p>` : ''}
-            <div class="form-group"><label>${t('Dialog.Action')}</label>
-                <select name="activity">${choices.map(c => option(c.uuid, c.label)).join('')}${option('', t('Dialog.Other'))}</select></div>
-            <div class="form-group"><label>${t('Dialog.ShowAll')}</label><input type="checkbox" name="all" ${all ? 'checked' : ''}></div>
-            <div class="form-group" data-slot><label>${t('Dialog.Slot')}</label><select name="slot"></select></div>
-            <div class="form-group"><label>${t('Dialog.Trigger')}</label><select name="trigger">${triggers}</select></div>
-            <div class="form-group" data-distance><label>${t('Dialog.Distance')}</label><input type="number" name="distance" min="0" step="any">
-                <p class="hint" data-range-note></p></div>
-            <div class="form-group"><label>${t('Dialog.Who')}</label><select name="who">${who}</select></div>
-            <div class="form-group stacked"><label>${t('Dialog.Notes')}</label><input type="text" name="description" placeholder="${esc(t('Dialog.NotesHint'))}"></div>
-        </div>`;
+        const first = GROUPS.map(g => choices.find(c => c.group === g)).find(Boolean)?.uuid;
+        const groups = GROUPS.map(g => {
+            const list = choices.filter(c => c.group === g);
+            if (!list.length) return '';
+            return `<optgroup label="${esc(t(`Group.${g}`))}">${list.map(c => option(c.uuid, c.favourite ? `★ ${c.label}` : c.label, c.uuid === first)).join('')}</optgroup>`;
+        }).join('');
+        return `${groups}<optgroup label="${esc(t('Group.described'))}">${option('', t('Dialog.Other'))}</optgroup>`;
     };
+
+    const content = `<div class="readied-dialog">
+        ${existing ? `<p class="hint">${t('Dialog.Replaces', { name: esc(existing.name) })}</p>` : ''}
+        ${activity ? `<p class="readied-what"><img src="${esc(activity.item.img)}" alt=""> <strong>${esc(activityLabel(activity))}</strong></p>
+            <input type="hidden" name="activity" value="${esc(activity.uuid)}">` : `
+        <div class="form-group"><label>${t('Dialog.Action')}</label>
+            <div class="form-fields"><input type="search" name="search" placeholder="${esc(t('Dialog.Search'))}"></div></div>
+        <div class="form-group"><label></label><div class="form-fields"><select name="activity" size="6">${choiceList()}</select></div></div>
+        <div class="form-group"><label>${t('Dialog.ShowAll')}</label><input type="checkbox" name="all"></div>`}
+        <div class="form-group"><label>${t('Dialog.Trigger')}</label>
+            <select name="trigger">${Object.keys(TRIGGERS).map(k => option(k, t(`Trigger.${k}.Label`), k === 'enter')).join('')}</select></div>
+        <div class="form-group" data-distance><label>${t('Dialog.Distance')}</label>
+            <input type="number" name="distance" min="0" step="any"><p class="hint" data-range-note></p></div>
+        <div class="form-group"><label>${t('Dialog.Who')}</label>
+            <select name="who">${WHO.map(k => option(k, k === 'target' ? t('Who.targetNamed', { name: target?.name ?? t('Who.noTarget') }) : t(`Who.${k}`), k === 'hostile')).join('')}</select></div>
+        <div class="form-group"><label>${t('Dialog.Confirm')}</label>
+            <select name="confirm">${CONFIRM.map(k => option(k, t(`Confirm.${k}`), k === confirmDefault)).join('')}</select></div>
+        <div class="form-group stacked"><label>${t('Dialog.Notes')}</label>
+            <input type="text" name="description" placeholder="${esc(t('Dialog.NotesHint'))}"></div>
+    </div>`;
 
     const wire = (root) => {
         const form = root.querySelector('.readied-dialog');
         const field = (n) => form.querySelector(`[name="${n}"]`);
         const update = (resetDistance) => {
-            const activity = field('activity').value ? fromUuidSync(field('activity').value) : null;
-            const slots = slotChoices(actor, activity);
-            field('slot').innerHTML = slots.map(s => option(s.key, s.label)).join('');
-            form.querySelector('[data-slot]').hidden = !slots.length;
-            form.querySelector('[data-distance]').hidden = !TRIGGERS[field('trigger').value]?.range;
-            const reach = activityReach(activity);
+            const chosen = field('activity').value ? fromUuidSync(field('activity').value) : null;
+            const reach = activityReach(chosen);
             if (resetDistance) field('distance').value = reach.distance;
+            form.querySelector('[data-distance]').hidden = !TRIGGERS[field('trigger').value]?.range;
             const units = canvas.scene?.grid.units ?? '';
-            const note = activity ? t(`Range.${reach.source}${reach.long ? 'Long' : ''}`, { name: activity.item.name, distance: reach.distance, long: reach.long, units }) : '';
-            const beyond = activity && Number(field('distance').value) > Math.max(reach.distance, reach.long ?? 0);
+            const note = chosen ? t(`Range.${reach.source}${reach.long ? 'Long' : ''}`, { name: chosen.item.name, distance: reach.distance, long: reach.long, units }) : '';
+            const beyond = chosen && Number(field('distance').value) > Math.max(reach.distance, reach.long ?? 0);
             form.querySelector('[data-range-note]').textContent = beyond ? `${note} ${t('Range.Beyond')}` : note;
         };
-        field('distance').addEventListener('input', () => update(false));
         field('activity').addEventListener('change', () => update(true));
         field('trigger').addEventListener('change', () => update(false));
-        field('all').addEventListener('change', (ev) => {
+        field('distance').addEventListener('input', () => update(false));
+        field('search')?.addEventListener('input', (ev) => {
+            const text = ev.target.value.trim().toLowerCase();
+            for (const opt of field('activity').querySelectorAll('option')) opt.hidden = !!text && !!opt.value && !opt.textContent.toLowerCase().includes(text);
+        });
+        field('all')?.addEventListener('change', (ev) => {
             all = ev.target.checked;
-            form.outerHTML = content();
-            wire(root);
+            field('activity').innerHTML = choiceList();
+            update(true);
         });
         update(true);
     };
 
     const result = await foundry.applications.api.DialogV2.wait({
         window: { title: t('Dialog.Title', { name: actor.name }), icon: 'fa-solid fa-hourglass-half' },
-        position: { width: 440 },
-        content: content(),
+        position: { width: 460 },
+        content,
         render: (event, dialog) => wire(dialog.element),
         buttons: [{
             action: 'ready', label: t('Dialog.Ready'), icon: 'fa-solid fa-hourglass-half', default: true,
@@ -144,14 +165,45 @@ export async function openReadyDialog(actor, { token = tokenFor(actor) } = {}) {
 }
 
 /**
+ * Pay for a readied spell as dnd5e pays for a cast: its usage dialog (slot, upcasting, which costs
+ * to pay), scaling, then `consume`, which applies the updates. Nothing is created or rolled.
+ * @returns {Promise<{slot: string|null, scaling: number, spellLevel: number, deltas: object|null}|false>}
+ */
+export async function payForSpell(activity) {
+    const item = activity.item.clone({}, { keepId: true });
+    let clone = item.system.activities.get(activity.id);
+    const usageConfig = clone._prepareUsageConfig({ create: { measuredTemplate: false } });
+    if (usageConfig.concentration) usageConfig.concentration = { begin: false, end: null };
+    const messageConfig = { create: false, data: { flags: {}, system: {} } };
+    if (clone._requiresConfigurationDialog(usageConfig)) {
+        try {
+            await clone.metadata.usage.dialog.create(clone, usageConfig, {});
+        } catch {
+            return false;
+        }
+    }
+    await clone._prepareUsageScaling(usageConfig, messageConfig, item);
+    clone = item.system.activities.get(activity.id);
+    const updates = await clone.consume(usageConfig, messageConfig);
+    if (updates === false) return false;
+    const scaling = usageConfig.scaling || 0;
+    return {
+        slot: usageConfig.spell?.slot ?? null,
+        scaling,
+        spellLevel: (activity.item.system.level ?? 0) + scaling,
+        deltas: foundry.utils.getProperty(messageConfig, 'data.system.deltas') ?? null
+    };
+}
+
+/**
  * Ready an action. Replaces any readied action the actor already has.
  * @param {Actor5e} actor
  * @param {object} config
  * @param {string} [config.activity]     activity uuid; empty for a described action
- * @param {string} [config.slot]         spell slot key for a readied spell
  * @param {string} config.trigger        a TRIGGERS key
  * @param {number} [config.distance]
  * @param {string} config.who            a WHO key
+ * @param {string} [config.confirm]      a CONFIRM key
  * @param {string} [config.targetUuid]   the creature for who "target"
  * @param {string} [config.description]
  * @param {TokenDocument} [config.token]
@@ -165,32 +217,26 @@ export async function ready(actor, config) {
     const range = TRIGGERS[config.trigger]?.range;
     if (range && !token) return ui.notifications.warn(t('Notify.NoToken'));
 
-    const previous = readiedEffect(actor);
-    if (previous) await endReadied(previous);
-
-    // a readied spell spends its slot now and is held with concentration
-    let slot = null, spellLevel = null, holding = null;
+    // a readied spell is cast now, so it is paid for now, and held with concentration
+    let paid = null, holding = null;
     if (item?.type === 'spell') {
-        const slots = slotChoices(actor, activity);
-        if (activity.requiresSpellSlot) {
-            const chosen = slots.find(s => s.key === config.slot) ?? slots[0];
-            if (!chosen) return ui.notifications.warn(t('Notify.NoSlot', { name: item.name }));
-            slot = chosen.key;
-            spellLevel = chosen.level;
-            await actor.update({ [`system.spells.${slot}.value`]: actor.system.spells[slot].value - 1 });
-        }
         if (actor.concentration?.effects?.size) {
             const ok = await foundry.applications.api.DialogV2.confirm({
                 window: { title: t('Dialog.Title', { name: actor.name }) },
                 content: `<p>${t('Dialog.EndConcentration')}</p>`
             });
             if (!ok) return;
-            await actor.endConcentration();
         }
-        holding = await actor.beginConcentrating(activity, { name: t('HoldingName', { name: item.name }) });
+        paid = await payForSpell(activity);
+        if (!paid) return;
+        if (actor.concentration?.effects?.size) await actor.endConcentration();
     }
 
-    const label = item ? (item.system.activities.size > 1 ? `${item.name}: ${activity.name}` : item.name) : config.description;
+    const previous = readiedEffect(actor);
+    if (previous) await endReadied(previous);
+    if (item?.type === 'spell') holding = await actor.beginConcentrating(activity, { name: t('HoldingName', { name: item.name }) });
+
+    const label = activity ? activityLabel(activity) : config.description;
     const data = {
         activityUuid: activity?.uuid ?? null,
         label,
@@ -198,9 +244,13 @@ export async function ready(actor, config) {
         trigger: config.trigger,
         distance: range ? Number(config.distance) || defaultDistance(activity) : null,
         who: config.who,
+        confirm: CONFIRM.includes(config.confirm) ? config.confirm : game.settings.get(MODULE_ID, 'confirmTarget'),
         targetUuid: config.targetUuid ?? null,
         tokenUuid: token?.uuid ?? null,
-        slot, spellLevel
+        slot: paid?.slot ?? null,
+        scaling: paid?.scaling ?? 0,
+        spellLevel: paid?.spellLevel ?? null,
+        deltas: paid?.deltas ?? null
     };
     const [effect] = await actor.createEmbeddedDocuments('ActiveEffect', [{
         name: t('EffectName', { name: label }),
@@ -257,6 +307,14 @@ export async function endReadied(effect, reasonKey = null) {
     if (reasonKey) await announce(actor, effect, reasonKey);
 }
 
+/** GM only: give back what readying a spell spent, and end it. */
+export async function refundReadied(effect) {
+    const data = readiedData(effect);
+    const activity = data?.activityUuid ? fromUuidSync(data.activityUuid, { strict: false }) : null;
+    if (data?.deltas && activity) await activity.refund(data.deltas);
+    await endReadied(effect, 'Refunded');
+}
+
 /** A chat card to the actor's owners and the GM. */
 export async function announce(actor, effect, key) {
     const data = readiedData(effect);
@@ -264,6 +322,7 @@ export async function announce(actor, effect, key) {
     const buttons = live ? `<div class="readied-buttons">
         <button type="button" data-readied="release" data-effect="${esc(effect.uuid)}"><i class="fa-solid fa-bolt"></i> ${t('Card.Release')}</button>
         <button type="button" data-readied="cancel" data-effect="${esc(effect.uuid)}"><i class="fa-solid fa-xmark"></i> ${t('Card.Cancel')}</button>
+        ${data.deltas ? `<button type="button" data-readied="refund" data-gm data-effect="${esc(effect.uuid)}"><i class="fa-solid fa-rotate-left"></i> ${t('Card.Refund')}</button>` : ''}
     </div>` : '';
     const whisper = game.users.filter(u => u.isGM || actor.testUserPermission(u, 'OWNER')).map(u => u.id);
     return ChatMessage.create({

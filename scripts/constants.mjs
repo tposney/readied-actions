@@ -21,6 +21,9 @@ export const TRIGGERS = {
 
 export const WHO = ['hostile', 'any', 'ally', 'target'];
 
+/** When release asks which creature to target. */
+export const CONFIRM = ['unlessHostile', 'always', 'never'];
+
 export const midiActive = () => !!game.modules.get('midi-qol')?.active && !!globalThis.MidiQOL;
 
 /** Readied data on an effect, or undefined. */
