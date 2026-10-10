@@ -5,7 +5,7 @@ import fs from "node:fs";
 import path from "node:path";
 
 const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
-const FILES = ["module.json", "scripts", "styles", "lang", "README.md", "CHANGELOG.md"];
+const FILES = ["module.json", "scripts", "styles", "lang", "LICENSE", "README.md", "CHANGELOG.md"];
 const dist = path.join(root, "dist");
 const zip = path.join(dist, "readied-actions.zip");
 
