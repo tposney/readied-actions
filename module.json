@@ -51,5 +51,7 @@
       "name": "English",
       "path": "lang/en.json"
     }
-  ]
+  ],
+  "manifest": "https://www.dropbox.com/scl/fi/9y3t9bl0ncw40xv5tc309/module.json?rlkey=juttgoyihbt4kdhp6faikufbm&dl=1",
+  "download": "https://www.dropbox.com/scl/fi/6oe0mt95nfa3thmbpmdcq/readied-actions.zip?rlkey=pazeu4rzyojrg3osjv767glpn&dl=1"
 }
