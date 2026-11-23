@@ -1,4 +1,4 @@
-import { MODULE_ID, BEHAVIOR_TYPE, CONFIRM, t, midiActive, readiedData, readiedEffect, reportFailure } from './constants.mjs';
+import { MODULE_ID, BEHAVIOR_TYPE, CONFIRM, t, midiActive, readiedData, readiedEffect, reportFailure, deferredService } from './constants.mjs';
 import { initSocket, registerHandler } from './socket.mjs';
 import { readyDialog, ready, createRegion, endReadied, refundReadied, holdingFor, tokenFor } from './ready.mjs';
 import { release, promptHandler } from './release.mjs';
@@ -57,6 +57,29 @@ Hooks.once('ready', () => {
 });
 
 Hooks.on('combatTurnChange', onTurnChange);
+
+// midi dropped a readied use (its lapse, lost concentration, its card's Drop): the readied action ends with it. midi
+// raises this on the client the use runs on (its owner's, else the GM's), which may delete the effect
+Hooks.on('midi-qol.deferredDropped', (id) => {
+    const owned = (effect) => readiedData(effect)?.deferredId === id && effect.isOwner;
+    for (const actor of game.actors) {
+        const effect = actor.effects.find(owned);
+        if (effect) return effect.delete();
+    }
+    for (const scene of game.scenes) for (const token of scene.tokens) {
+        const effect = token.actorLink ? null : token.actor?.effects.find(owned);
+        if (effect) return effect.delete();
+    }
+});
+
+// a readied effect deleted while midi's use still waits: the use is dropped by the client that deleted it. A readied
+// spell needs nothing here: midi ends its concentration, and drops the use with it
+Hooks.on('deleteActiveEffect', (effect, options, userId) => {
+    const data = readiedData(effect);
+    const service = deferredService();
+    if (!data?.deferredId || !service || userId !== game.user.id || effect.flags?.dnd5e?.dependentOn) return;
+    if (service.list().some(use => use.id === data.deferredId)) service.drop(data.deferredId);
+});
 
 // midi ends a concentration once its last dependent goes; without midi, end the held one ourselves
 Hooks.on('deleteActiveEffect', (effect) => {

@@ -54,9 +54,14 @@ export function registerReadyingTests(quench) {
                 const eff = await readying;
                 assert.equal(actor.system.spells.spell3.value, before - 1, 'slot spent');
                 const data = eff.flags['readied-actions'].readied;
-                assert.equal(data.slot, 'spell3');
-                assert.equal(data.spellLevel, 3);
-                assert.deepEqual(data.deltas.actor, [{ keyPath: 'system.spells.spell3.value', delta: -1 }]);
+                if (data.deferredId) {
+                    // midi-next: midi readied the use itself; its card keeps what it paid
+                    assert.ok(MidiQOL.deferred.list().some(use => use.id === data.deferredId), 'readied by midi');
+                } else {
+                    assert.equal(data.slot, 'spell3');
+                    assert.equal(data.spellLevel, 3);
+                    assert.deepEqual(data.deltas.actor, [{ keyPath: 'system.spells.spell3.value', delta: -1 }]);
+                }
                 const card = game.messages.contents.findLast(m => m.flags['readied-actions']?.card === 'Announce');
                 ui.chat.render(true);
                 const refund = await until(() => document.querySelector(`[data-message-id="${card.id}"] [data-readied="refund"]`));

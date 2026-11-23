@@ -113,8 +113,8 @@ export function sandbox() {
 
 /** A started combat of the given token names, in that order (the sandbox removes it). */
 export async function startCombat(...names) {
-    let combat = game.combat;
-    if (!combat) combat = await Combat.create({ scene: canvas.scene.id, active: true });
+    // always its own: a world's running combat (another scene's, or one with no scene) is left alone
+    const combat = await Combat.create({ scene: canvas.scene.id, active: true });
     const data = names.map((n, i) => ({ tokenId: doc(n).id, sceneId: canvas.scene.id, actorId: doc(n).actorId, initiative: 30 - i }));
     await combat.createEmbeddedDocuments('Combatant', data);
     await combat.startCombat();

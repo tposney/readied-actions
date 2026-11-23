@@ -6,7 +6,7 @@
  * action can reach so a party member is not hit by mistake; midi is then told not to confirm again.
  */
 
-import { MODULE_ID, t, esc, midiActive, readiedData, reportFailure } from './constants.mjs';
+import { MODULE_ID, t, esc, midiActive, readiedData, reportFailure, deferredService } from './constants.mjs';
 import { endReadied, announce } from './ready.mjs';
 import { inRange } from './triggers.mjs';
 import { hostile, needsConfirm } from './logic.mjs';
@@ -100,12 +100,28 @@ export async function release(effect, targets = null) {
     if (!data) return false;
     const actor = effect.parent;
     const activity = data.activityUuid ? fromUuidSync(data.activityUuid) : null;
+    // midi's readied use: released with its targets (midi spends the reaction); ended only once it went, so a refused
+    // release (the reaction already spent) leaves it readied
+    const service = data.deferredId ? deferredService() : null;
+    if (service) {
+        const uuids = (targets ?? [...game.user.targets].map(token => token.document)).map(token => token.uuid);
+        const problem = await service.release(data.deferredId, { targets: uuids });
+        if (problem) {
+            ui.notifications.warn(problem);
+            return false;
+        }
+        await endReadied(effect);
+        await announce(actor, effect, 'Released');
+        return true;
+    }
     // the held concentration ends first, so a concentration spell can begin its own
     await endReadied(effect);
     await announce(actor, effect, 'Released');
 
     if (!activity) {
-        if (midiActive() && !MidiQOL.hasUsedReaction(actor)) await MidiQOL.setReactionUsed(actor);
+        // midi-next: through its ledger
+        if (midiActive() && MidiQOL.economy?.spend) await MidiQOL.economy.spend(actor, 'reaction');
+        else if (midiActive() && !MidiQOL.hasUsedReaction(actor)) await MidiQOL.setReactionUsed(actor);
         return true;
     }
     // a readied spell was paid for when readied

@@ -26,6 +26,12 @@ export const CONFIRM = ['unlessHostile', 'always', 'never'];
 
 export const midiActive = () => !!game.modules.get('midi-qol')?.active && !!globalThis.MidiQOL;
 
+/**
+ * midi's deferred-uses service (midi-next): a readied use pays now and waits, released or dropped through it. Absent
+ * with an older midi or without midi: the module pays and replays the use itself.
+ */
+export const deferredService = () => (midiActive() && globalThis.MidiQOL?.deferred) || null;
+
 /** Readied data on an effect, or undefined. */
 export const readiedData = (effect) => effect?.flags?.[MODULE_ID]?.readied;
 

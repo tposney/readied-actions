@@ -5,9 +5,14 @@
  * cancels the readied action; a readied spell's effect has the holding concentration as origin and
  * dependentOn, so losing concentration ends it, and midi ends the concentration once it is gone.
  * dnd5e's `targetStart` expiry ends it at the start of the actor's next turn.
+ *
+ * With midi's deferred-uses service (midi-next) the use itself is readied: midi pays for it (the Ready action, a
+ * spell's slot), holds concentration for a spell and keeps the use waiting; the effect keeps its id (`deferredId`) with
+ * the trigger. Ending the effect drops the use; midi dropping the use (its lapse, lost concentration) ends the effect.
  */
 
-import { MODULE_ID, BEHAVIOR_TYPE, TRIGGERS, WHO, CONFIRM, t, esc, readiedData, readiedEffect, reportFailure } from './constants.mjs';
+import { MODULE_ID, BEHAVIOR_TYPE, TRIGGERS, WHO, CONFIRM, t, esc, readiedData, readiedEffect, reportFailure, deferredService } from './constants.mjs';
+import { bypass } from './arm.mjs';
 import { call } from './socket.mjs';
 import { activityReach } from './logic.mjs';
 
@@ -232,8 +237,30 @@ export async function ready(actor, config) {
     if (range && !token) return ui.notifications.warn(t('Notify.NoToken'));
 
     // a readied spell is cast now, so it is paid for now, and held with concentration
-    let paid = null, holding = null;
-    if (item?.type === 'spell') {
+    let paid = null, holding = null, deferredId = null;
+    const service = activity ? deferredService() : null;
+    if (service) {
+        if (item?.type === 'spell' && actor.concentration?.effects?.size) {
+            const ok = await foundry.applications.api.DialogV2.confirm({
+                window: { title: t('Dialog.Title', { name: actor.name }) },
+                content: `<p>${t('Dialog.EndConcentration')}</p>`
+            });
+            if (!ok) return;
+            await actor.endConcentration();
+        }
+        const previous = readiedEffect(actor);
+        if (previous) await endReadied(previous);
+        // not an opportunity attack when released; midi spends the reaction itself
+        deferredId = await bypass(actor, () => service.ready(activity, {
+            trigger: config.trigger, lapse: 'turnStart',
+            concentration: item?.type === 'spell' ? { name: t('HoldingName', { name: item.name }) } : false,
+            data: { module: MODULE_ID }, midiOptions: { workflowOptions: { notReaction: true } }
+        }));
+        if (!deferredId) return;
+        // the readied effect depends on the concentration midi holds, as on the module's own path
+        const held = service.list().find(use => use.id === deferredId)?.concentration;
+        holding = held ? fromUuidSync(held, { strict: false }) : null;
+    } else if (item?.type === 'spell') {
         if (actor.concentration?.effects?.size) {
             const ok = await foundry.applications.api.DialogV2.confirm({
                 window: { title: t('Dialog.Title', { name: actor.name }) },
@@ -246,9 +273,11 @@ export async function ready(actor, config) {
         if (actor.concentration?.effects?.size) await actor.endConcentration();
     }
 
-    const previous = readiedEffect(actor);
-    if (previous) await endReadied(previous);
-    if (item?.type === 'spell') holding = await holdConcentration(actor, activity);
+    if (!service) {
+        const previous = readiedEffect(actor);
+        if (previous) await endReadied(previous);
+        if (item?.type === 'spell') holding = await holdConcentration(actor, activity);
+    }
 
     const label = activity ? activityLabel(activity) : config.description;
     const data = {
@@ -264,7 +293,8 @@ export async function ready(actor, config) {
         slot: paid?.slot ?? null,
         scaling: paid?.scaling ?? 0,
         spellLevel: paid?.spellLevel ?? null,
-        deltas: paid?.deltas ?? null
+        deltas: paid?.deltas ?? null,
+        deferredId
     };
     const [effect] = await actor.createEmbeddedDocuments('ActiveEffect', [{
         name: t('EffectName', { name: label }),
@@ -315,6 +345,7 @@ export function holdingFor(effect) {
  */
 export async function endReadied(effect, reasonKey = null) {
     const actor = effect.parent;
+    // midi's readied use goes with it: its concentration ending (a spell), or the effect's deletion (module.mjs)
     const holding = holdingFor(effect);
     if (holding) await holding.delete();
     else if (actor.effects.has(effect.id)) await effect.delete();
@@ -324,6 +355,11 @@ export async function endReadied(effect, reasonKey = null) {
 /** GM only: give back what readying a spell spent, and end it. */
 export async function refundReadied(effect) {
     const data = readiedData(effect);
+    const service = deferredService();
+    if (data?.deferredId && service) {
+        if (service.list().some(use => use.id === data.deferredId)) await service.drop(data.deferredId, { refund: true });
+        return endReadied(effect, 'Refunded');
+    }
     const activity = data?.activityUuid ? fromUuidSync(data.activityUuid, { strict: false }) : null;
     if (data?.deltas && activity) await activity.refund(data.deltas);
     await endReadied(effect, 'Refunded');
@@ -336,7 +372,7 @@ export async function announce(actor, effect, key) {
     const buttons = live ? `<div class="readied-buttons">
         <button type="button" data-readied="release" data-effect="${esc(effect.uuid)}"><i class="fa-solid fa-bolt"></i> ${t('Card.Release')}</button>
         <button type="button" data-readied="cancel" data-effect="${esc(effect.uuid)}"><i class="fa-solid fa-xmark"></i> ${t('Card.Cancel')}</button>
-        ${data.deltas ? `<button type="button" data-readied="refund" data-gm data-effect="${esc(effect.uuid)}"><i class="fa-solid fa-rotate-left"></i> ${t('Card.Refund')}</button>` : ''}
+        ${data.deltas || data.deferredId ? `<button type="button" data-readied="refund" data-gm data-effect="${esc(effect.uuid)}"><i class="fa-solid fa-rotate-left"></i> ${t('Card.Refund')}</button>` : ''}
     </div>` : '';
     const whisper = game.users.filter(u => u.isGM || actor.testUserPermission(u, 'OWNER')).map(u => u.id);
     return ChatMessage.create({

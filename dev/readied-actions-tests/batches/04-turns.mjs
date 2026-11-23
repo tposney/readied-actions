@@ -69,6 +69,24 @@ export function registerTurnTests(quench) {
                 assert.isFalse(workflow.AoO, 'not an opportunity attack');
                 assert.isTrue(MidiQOL.hasUsedReaction(doc('actor1').actor), 'reaction spent');
             });
+
+            it('4.5 midi-next: a release refused (the reaction already spent) keeps the readied action', async function () {
+                await testMessage('4.5', 'midi-next: a release refused (the reaction already spent) keeps the readied action');
+                this.timeout(40000);
+                if (!midiActive() || !MidiQOL.deferred) this.skip();
+                const combat = await startCombat('actor1', 'Orc2');
+                const eff = await readyFor('actor1', 'Longsword', { trigger: 'manual', confirm: 'never' });
+                const id = eff.flags['readied-actions'].readied.deferredId;
+                assert.ok(id, 'readied by midi');
+                await combat.nextTurn();
+                await MidiQOL.economy.spend(doc('actor1').actor, 'reaction');
+                assert.isFalse(await api().release(eff, [doc('Orc2')]), 'refused');
+                assert.ok(readied('actor1'), 'still readied');
+                assert.ok(MidiQOL.deferred.list().some(use => use.id === id), 'midi still holds it');
+                await api().endReadied(readied('actor1'));
+                await wait(1000);
+                assert.notOk(MidiQOL.deferred.list().some(use => use.id === id), 'cancelled: midi dropped it');
+            });
         });
     });
 }
