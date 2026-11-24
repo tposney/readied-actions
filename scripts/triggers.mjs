@@ -70,7 +70,8 @@ export function readiedOnScene(scene) {
     const out = new Map();
     for (const token of scene?.tokens ?? []) {
         const effect = readiedEffect(token.actor);
-        if (effect) out.set(effect.uuid, effect);
+        // midi watches this one's trigger
+        if (effect && !readiedData(effect)?.midiWatched) out.set(effect.uuid, effect);
     }
     return [...out.values()];
 }
@@ -105,7 +106,7 @@ export class ReadiedTriggerBehavior extends foundry.data.regionBehaviors.RegionB
         const effect = fromUuidSync(this.effectUuid, { strict: false });
         const data = readiedData(effect);
         const token = event.data.token;
-        if (!data || !matches(data, readierToken(data), token)) return;
+        if (!data || data.midiWatched || !matches(data, readierToken(data), token)) return;
         if (pending.has(effect.uuid)) return;
         const resume = event.data.movement ? token.pauseMovement() : null;
         try {

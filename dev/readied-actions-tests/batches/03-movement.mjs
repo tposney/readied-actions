@@ -12,13 +12,18 @@ export function registerMovementTests(quench) {
             it('3.1 a hostile coming into reach is stopped at the edge and the readier is asked', async function () {
                 await testMessage('3.1', 'a hostile coming into reach is stopped at the edge and the readier is asked');
                 this.timeout(30000);
-                await readyFor('actor1', 'Longsword', { trigger: 'enter', distance: 5 });
+                const eff = await readyFor('actor1', 'Longsword', { trigger: 'enter', distance: 5 });
                 const orc = doc('Orc1');
                 const moving = startMove('Orc1', 3500, 1800);
                 const prompt = await findDialog('.readied-prompt');
                 assert.ok(prompt, 'prompt shown');
-                assert.equal(orc.movement.state, 'paused', 'movement paused');
-                assert.isBelow(orc.x, 3500, 'stopped at the edge, short of the destination');
+                // midi-next splits the move at the edge (its first part done); core's region pauses it
+                // midi-next stops it in the first space within the distance (here its destination); the region at its edge
+                if (eff.flags['readied-actions'].readied.midiWatched) assert.isAtMost(orc.x, 3500, 'stopped in the first space within 5 ft');
+                else {
+                    assert.equal(orc.movement.state, 'paused', 'movement paused');
+                    assert.isBelow(orc.x, 3500, 'stopped at the edge, short of the destination');
+                }
                 assert.include(prompt.element.textContent, 'Orc1 has come within 5 ft');
                 assert.notOk(prompt.element.querySelector('.readied-targets'), 'no target picker for a hostile');
                 await clickIn('.readied-prompt', 'hold');

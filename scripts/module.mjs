@@ -1,7 +1,7 @@
-import { MODULE_ID, BEHAVIOR_TYPE, CONFIRM, t, midiActive, readiedData, readiedEffect, reportFailure, deferredService } from './constants.mjs';
+import { MODULE_ID, BEHAVIOR_TYPE, CONFIRM, t, midiActive, readiedData, readiedEffect, reportFailure, deferredService, midiWatchesTriggers, PROMPT_REQUEST } from './constants.mjs';
 import { initSocket, registerHandler } from './socket.mjs';
-import { readyDialog, ready, createRegion, endReadied, refundReadied, holdingFor, tokenFor } from './ready.mjs';
-import { release, promptHandler } from './release.mjs';
+import { readyDialog, ready, createRegion, endReadied, refundReadied, holdingFor, tokenFor, announce } from './ready.mjs';
+import { release, promptHandler, midiPromptHandler } from './release.mjs';
 import { ReadiedTriggerBehavior, onTurnChange, registerActivityHooks } from './triggers.mjs';
 import { arm, disarm, isArmed, toggleArmed, registerCapture } from './arm.mjs';
 
@@ -51,6 +51,8 @@ Hooks.once('init', () => {
 Hooks.once('ready', () => {
     initSocket();
     registerHandler('prompt', promptHandler);
+    // midi-next watches triggers and asks with the module's prompt
+    if (midiWatchesTriggers()) MidiQOL.requests.registerHandler(PROMPT_REQUEST, midiPromptHandler);
     registerHandler('createRegion', (data) => game.user.isGM ? createRegion(data) : null);
     registerActivityHooks();
     registerCapture();
@@ -70,6 +72,18 @@ Hooks.on('midi-qol.deferredDropped', (id) => {
         const effect = token.actorLink ? null : token.actor?.effects.find(owned);
         if (effect) return effect.delete();
     }
+});
+
+// midi released a readied use (the module's button, or a trigger midi watched): the readied action ends, announced once,
+// on the client the use runs on, by an owner of the effect
+Hooks.on('midi-qol.deferredReleased', async (workflow) => {
+    const id = workflow?.itemCardUuid;
+    const effect = game.actors.contents.concat(game.scenes.contents.flatMap(s => s.tokens.contents.filter(t => !t.actorLink).map(t => t.actor)))
+        .map(actor => readiedEffect(actor)).find(e => readiedData(e)?.deferredId === id);
+    if (!effect?.isOwner) return;
+    const actor = effect.parent;
+    await endReadied(effect);
+    await announce(actor, effect, 'Released');
 });
 
 // a readied effect deleted while midi's use still waits: the use is dropped by the client that deleted it. A readied

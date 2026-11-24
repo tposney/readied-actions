@@ -131,6 +131,14 @@ export async function readyFor(name, itemName, config) {
 }
 
 /** Start a move without waiting: a readied trigger may pause it. */
+/**
+ * Move a token; resolves once it has arrived (or after 10 s). With midi-next a move crossing a readied distance is
+ * refused and made again in parts after the prompt, so the first move's promise says nothing about the arrival.
+ */
 export function startMove(name, x, y) {
-    return doc(name).move([{ x, y }], { method: 'api' });
+    const d = doc(name);
+    return d.move([{ x, y }], { method: 'api' }).then(async () => {
+        await until(() => d.x === x && d.y === y, { timeout: 10000 });
+        await d.object?.movementAnimationPromise;
+    });
 }

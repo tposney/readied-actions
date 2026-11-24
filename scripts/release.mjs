@@ -6,7 +6,7 @@
  * action can reach so a party member is not hit by mistake; midi is then told not to confirm again.
  */
 
-import { MODULE_ID, t, esc, midiActive, readiedData, reportFailure, deferredService } from './constants.mjs';
+import { MODULE_ID, t, esc, midiActive, readiedData, readiedEffect, reportFailure, deferredService } from './constants.mjs';
 import { endReadied, announce } from './ready.mjs';
 import { inRange } from './triggers.mjs';
 import { hostile, needsConfirm } from './logic.mjs';
@@ -110,8 +110,7 @@ export async function release(effect, targets = null) {
             ui.notifications.warn(problem);
             return false;
         }
-        await endReadied(effect);
-        await announce(actor, effect, 'Released');
+        // the readied effect ends when midi says it was released (module.mjs), however it was
         return true;
     }
     // the held concentration ends first, so a concentration spell can begin its own
@@ -157,4 +156,24 @@ export async function promptHandler({ effectUuid, tokenUuid, reason }) {
         reportFailure('Release', err);
         return false;
     }
+}
+
+/**
+ * midi-next asks the owner with this when it sees the trigger (MidiQOL.requests): the module's prompt and target
+ * picker; midi releases at the answer's targets.
+ * @returns {Promise<{release: boolean, targets?: string[]}|undefined>}
+ */
+export async function midiPromptHandler(data, request) {
+    const effect = game.actors.contents.concat(game.scenes.contents.flatMap(s => s.tokens.contents.filter(t => !t.actorLink).map(t => t.actor)))
+        .map(actor => readiedEffect(actor)).find(e => readiedData(e)?.deferredId === data.id);
+    if (!effect) return { release: false };
+    const trigger = data.subject ? fromUuidSync(data.subject, { strict: false }) : null;
+    // worded as the module words it, from what midi saw
+    const key = { enters: 'enter', leaves: 'leave' }[data.on] ?? data.on;
+    const reason = key && trigger ? t(`Reason.${key}`, { name: trigger.name, distance: data.within ?? '', units: trigger.parent?.grid.units ?? '', action: data.item ?? '' }) : data.reason;
+    const answer = await confirmRelease(effect, trigger, reason);
+    if (request.settledHow || !(await request.claim())) return undefined;
+    if (!answer) return { release: false };
+    const targets = (answer.targets ?? [...game.user.targets].map(token => token.document)).map(token => token.uuid);
+    return { release: true, targets };
 }

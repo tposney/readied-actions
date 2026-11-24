@@ -43,3 +43,9 @@ export function reportFailure(what, err) {
     console.error(`readied-actions | ${what} failed`, err);
     ui.notifications.error(t(`Notify.${what}Failed`));
 }
+
+/** midi watches a readied use's trigger and asks its owner (midi-next): the module's own watchers stand down for it */
+export const midiWatchesTriggers = () => !!deferredService()?.watchesTriggers;
+
+/** The request type midi asks the owner with when it watches the trigger: the module's own prompt */
+export const PROMPT_REQUEST = `${MODULE_ID}.prompt`;

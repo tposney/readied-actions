@@ -15,12 +15,17 @@ export function registerReadyingTests(quench) {
                 assert.equal(eff.name, 'Readied: Longsword');
                 assert.equal(eff.duration.expiry, 'targetStart', 'lapses at the start of the next turn');
                 assert.equal(eff.showIcon, CONST.ACTIVE_EFFECT_SHOW_ICON.ALWAYS);
-                const [region] = regions();
-                assert.ok(region, 'zone created');
-                assert.equal(region.attachment.token?.id ?? region.attachment.token, doc('actor1').id, 'attached to the token');
-                assert.equal(region.shapes[0].type, 'emanation');
-                assert.equal(region.flags.dnd5e.dependentOn, eff.uuid, 'depends on the effect');
-                assert.equal(region.visibility, CONST.REGION_VISIBILITY.GAMEMASTER);
+                if (eff.flags['readied-actions'].readied.midiWatched) {
+                    // midi-next watches the move itself: no zone
+                    assert.lengthOf(regions(), 0, 'no zone: midi watches');
+                } else {
+                    const [region] = regions();
+                    assert.ok(region, 'zone created');
+                    assert.equal(region.attachment.token?.id ?? region.attachment.token, doc('actor1').id, 'attached to the token');
+                    assert.equal(region.shapes[0].type, 'emanation');
+                    assert.equal(region.flags.dnd5e.dependentOn, eff.uuid, 'depends on the effect');
+                    assert.equal(region.visibility, CONST.REGION_VISIBILITY.GAMEMASTER);
+                }
                 const card = game.messages.contents.at(-1);
                 assert.include(card.content, 'readies Longsword');
                 assert.isNotEmpty(card.whisper, 'whispered');
@@ -76,8 +81,8 @@ export function registerReadyingTests(quench) {
                 await testMessage('2.4', 'breaking concentration ends the readied spell and its zone');
                 this.timeout(20000);
                 if (!activity('actor1', 'Cure Wounds')) this.skip();
-                await readyFor('actor1', 'Cure Wounds', { trigger: 'enter', distance: 5 });
-                assert.lengthOf(regions(), 1);
+                const eff = await readyFor('actor1', 'Cure Wounds', { trigger: 'enter', distance: 5 });
+                assert.lengthOf(regions(), eff.flags['readied-actions'].readied.midiWatched ? 0 : 1);
                 await [...doc('actor1').actor.concentration.effects][0].delete();
                 await wait(1500);
                 assert.notOk(readied('actor1'));

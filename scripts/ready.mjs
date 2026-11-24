@@ -11,7 +11,7 @@
  * the trigger. Ending the effect drops the use; midi dropping the use (its lapse, lost concentration) ends the effect.
  */
 
-import { MODULE_ID, BEHAVIOR_TYPE, TRIGGERS, WHO, CONFIRM, t, esc, readiedData, readiedEffect, reportFailure, deferredService } from './constants.mjs';
+import { MODULE_ID, BEHAVIOR_TYPE, TRIGGERS, WHO, CONFIRM, t, esc, readiedData, readiedEffect, reportFailure, deferredService, midiWatchesTriggers, PROMPT_REQUEST } from './constants.mjs';
 import { bypass } from './arm.mjs';
 import { call } from './socket.mjs';
 import { activityReach } from './logic.mjs';
@@ -237,7 +237,7 @@ export async function ready(actor, config) {
     if (range && !token) return ui.notifications.warn(t('Notify.NoToken'));
 
     // a readied spell is cast now, so it is paid for now, and held with concentration
-    let paid = null, holding = null, deferredId = null;
+    let paid = null, holding = null, deferredId = null, midiWatched = false;
     const service = activity ? deferredService() : null;
     if (service) {
         if (item?.type === 'spell' && actor.concentration?.effects?.size) {
@@ -251,8 +251,15 @@ export async function ready(actor, config) {
         const previous = readiedEffect(actor);
         if (previous) await endReadied(previous);
         // not an opportunity attack when released; midi spends the reaction itself
+        // midi watches the trigger (turns, uses, moves) and asks with the module's prompt; manual stays the card's button
+        const watched = midiWatchesTriggers() && config.trigger !== 'manual';
+        const on = { enter: 'enters', leave: 'leaves' }[config.trigger] ?? config.trigger;
+        const who = config.who === 'target' ? config.targetUuid : config.who;
+        const seconds = game.settings.get(MODULE_ID, 'promptTimeout');
+        const trigger = watched ? { on, who, ...(range ? { within: Number(config.distance) || defaultDistance(activity) } : {}) } : config.trigger;
+        midiWatched = watched;
         deferredId = await bypass(actor, () => service.ready(activity, {
-            trigger: config.trigger, lapse: 'turnStart',
+            trigger, prompt: PROMPT_REQUEST, timeoutMs: seconds > 0 ? seconds * 1000 : 0, lapse: 'turnStart',
             concentration: item?.type === 'spell' ? { name: t('HoldingName', { name: item.name }) } : false,
             data: { module: MODULE_ID }, midiOptions: { workflowOptions: { notReaction: true } }
         }));
@@ -294,7 +301,8 @@ export async function ready(actor, config) {
         scaling: paid?.scaling ?? 0,
         spellLevel: paid?.spellLevel ?? null,
         deltas: paid?.deltas ?? null,
-        deferredId
+        deferredId,
+        midiWatched
     };
     const [effect] = await actor.createEmbeddedDocuments('ActiveEffect', [{
         name: t('EffectName', { name: label }),
@@ -309,7 +317,8 @@ export async function ready(actor, config) {
         }
     }]);
 
-    if (range) {
+    // midi watches a move itself (the mover stopped where it crosses the distance): no zone
+    if (range && !midiWatched) {
         const created = await call(game.users.activeGM, 'createRegion', { effectUuid: effect.uuid, tokenUuid: token.uuid, distance: data.distance, mode: config.trigger }, 30000);
         if (!created) ui.notifications.warn(t('Notify.NoRegion'));
     }
