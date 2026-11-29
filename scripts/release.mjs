@@ -27,18 +27,50 @@ function candidates(data, readier, trigger) {
     return out.sort((a, b) => (b === trigger) - (a === trigger) || a.name.localeCompare(b.name));
 }
 
+/** What the prompt needs: the readied data, whether the reaction is spent, whether a target is picked. */
+function promptFacts(effect, trigger) {
+    const actor = effect.parent;
+    const data = readiedData(effect);
+    const readier = fromUuidSync(data.tokenUuid ?? '', { strict: false });
+    const activity = data.activityUuid ? fromUuidSync(data.activityUuid, { strict: false }) : null;
+    const used = midiActive() && MidiQOL.hasUsedReaction(actor);
+    const pick = !!activity && !placesArea(activity) && needsConfirm(data, readier, trigger);
+    return { actor, data, readier, activity, used, pick };
+}
+
+/**
+ * The same question in midi's inbox (the hub, while it runs): Release (at each creature it can reach, when the target
+ * is confirmed) or Hold. Undefined when the inbox doesn't show it (no hub, or the user chose the dialog): the
+ * caller asks with its own dialog. Otherwise { targets } as confirmRelease answers, or null to hold.
+ */
+async function inboxRelease(request, effect, trigger, reason) {
+    if (typeof request?.present !== 'function') return undefined;
+    const { data, readier, activity, used, pick } = promptFacts(effect, trigger);
+    const hint = [reason, used ? t('Prompt.ReactionUsed') : '', placesArea(activity) ? t('Prompt.PlaceArea') : ''].filter(Boolean).join(' ');
+    const hold = { value: 'hold', label: t('Prompt.Hold') };
+    const choices = pick
+        ? [...candidates(data, readier, trigger).map(tok => ({
+            value: tok.uuid, label: t('Prompt.ReleaseAt', { name: tok.name }), img: tok.texture.src,
+            hint: [tok === trigger ? t('Prompt.Trigger') : '', hostile(readier, tok) ? '' : t('Prompt.NotHostile')].filter(Boolean).join(' ') || undefined
+        })), ...(game.user.targets.size ? [{ value: 'user', label: t('Prompt.MyTargets', { count: game.user.targets.size }) }] : []), hold]
+        : [{ value: 'trigger', label: t('Prompt.Release') }, hold];
+    const picked = await request.present({ title: t('Prompt.Question', { action: data.label }), hint, none: false, choices });
+    if (picked === undefined) return undefined;
+    const choice = picked[0];
+    if (!choice || choice === 'hold') return null;
+    if (choice === 'user') return { targets: null };
+    if (choice === 'trigger') return { targets: trigger ? [trigger] : null };
+    const chosen = fromUuidSync(choice, { strict: false });
+    return { targets: chosen ? [chosen] : null };
+}
+
 /**
  * Ask whether to release, and at whom. Closes as "hold" after the timeout setting.
  * @returns {Promise<{targets: TokenDocument[]|null}|null>}  null to hold; targets null for the user's own
  */
 export async function confirmRelease(effect, trigger, reason) {
-    const actor = effect.parent;
-    const data = readiedData(effect);
-    const readier = fromUuidSync(data.tokenUuid ?? '', { strict: false });
-    const activity = data.activityUuid ? fromUuidSync(data.activityUuid, { strict: false }) : null;
+    const { actor, data, readier, activity, used, pick } = promptFacts(effect, trigger);
     const seconds = game.settings.get(MODULE_ID, 'promptTimeout');
-    const used = midiActive() && MidiQOL.hasUsedReaction(actor);
-    const pick = activity && !placesArea(activity) && needsConfirm(data, readier, trigger);
 
     let picker = '';
     if (pick) {
@@ -171,7 +203,9 @@ export async function midiPromptHandler(data, request) {
     // worded as the module words it, from what midi saw
     const key = { enters: 'enter', leaves: 'leave' }[data.on] ?? data.on;
     const reason = key && trigger ? t(`Reason.${key}`, { name: trigger.name, distance: data.within ?? '', units: trigger.parent?.grid.units ?? '', action: data.item ?? '' }) : data.reason;
-    const answer = await confirmRelease(effect, trigger, reason);
+    // the hub's inbox when it shows the question, else the module's own dialog
+    const inline = await inboxRelease(request, effect, trigger, reason);
+    const answer = inline !== undefined ? inline : await confirmRelease(effect, trigger, reason);
     if (request.settledHow || !(await request.claim())) return undefined;
     if (!answer) return { release: false };
     const targets = (answer.targets ?? [...game.user.targets].map(token => token.document)).map(token => token.uuid);

@@ -1,4 +1,4 @@
-import { doc, readied, sandbox, testMessage, findDialog, clickIn, readyFor, startCombat, midiActive, api, wait } from '../helpers.mjs';
+import { doc, readied, sandbox, testMessage, findDialog, clickIn, readyFor, startCombat, midiActive, api, wait, until } from '../helpers.mjs';
 
 // Orc2 starts adjacent to actor1, within Longsword's reach; turn and activity triggers out of reach don't prompt.
 export function registerTurnTests(quench) {
@@ -86,6 +86,40 @@ export function registerTurnTests(quench) {
                 await api().endReadied(readied('actor1'));
                 await wait(1000);
                 assert.notOk(MidiQOL.deferred.list().some(use => use.id === id), 'cancelled: midi dropped it');
+            });
+
+            it('4.6 midi-next: with midi\'s hub running the question is answered in its inbox (a target per creature in reach, Hold), not in a dialog', async function () {
+                await testMessage('4.6', 'midi-next: the question answered in the hub\'s inbox');
+                this.timeout(40000);
+                if (!midiActive() || !MidiQOL.deferred?.watchesTriggers || !MidiQOL.hud?.choose) this.skip();
+                const hudWas = MidiQOL.hud.playerChoice('combat');
+                try {
+                    CONFIG.debug.midiInbox = true;
+                    await MidiQOL.hud.choose('midi-qol.hub', 'combat');
+                    const combat = await startCombat('actor1', 'Orc2');
+                    await readyFor('actor1', 'Longsword', { trigger: 'turnStart', confirm: 'always' });
+                    doc('actor1').object.control({ releaseOthers: true });
+                    await MidiQOL.hud.refresh();
+                    const hub = () => document.getElementById('midi-qol-hub');
+                    assert.ok(await until(() => hub(), { timeout: 8000 }), 'the hub is shown');
+                    await combat.nextTurn();
+                    const orc = doc('Orc2');
+                    const choice = await until(() => hub()?.querySelector(`.midi-hub-inbox [data-value="${orc.uuid}"]`), { timeout: 8000 });
+                    assert.ok(choice, `"Release at Orc2" in the inbox: ${hub()?.querySelector('.midi-hub-inbox')?.textContent?.replace(/\s+/g, ' ')}`);
+                    assert.include(choice.textContent, 'Orc2');
+                    assert.ok(hub().querySelector('.midi-hub-inbox [data-value="hold"]'), 'Hold offered');
+                    assert.notOk(await findDialog('.readied-prompt', { timeout: 200 }), 'no dialog of the module\'s');
+                    choice.click();
+                    assert.ok(await until(() => !readied('actor1'), { timeout: 10000 }), 'released: the readied action ended');
+                    await wait(1500);
+                    const workflow = [...MidiQOL.Workflow.workflows.values()].at(-1);
+                    assert.equal(workflow?.item?.name, 'Longsword', 'the readied attack made');
+                    assert.deepEqual([...workflow.targets].map(t => t.name ?? t.document?.name), ['Orc2'], 'at the creature picked');
+                    assert.isTrue(MidiQOL.hasUsedReaction(doc('actor1').actor), 'reaction spent');
+                } finally {
+                    await MidiQOL.hud.choose(hudWas, 'combat');
+                    doc('actor1').object?.release();
+                }
             });
         });
     });

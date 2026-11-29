@@ -66,12 +66,15 @@ export function sandbox() {
         msgs: new Set(game.messages.map(m => m.id)),
         combat: combat ? { id: combat.id, combatants: new Set(combat.combatants.map(c => c.id)), round: combat.round, turn: combat.turn, started: combat.started } : null,
         combats: new Set(game.combats.map(c => c.id)),
-        paused: game.paused
+        paused: game.paused,
+        inbox: CONFIG.debug.midiInbox
     };
     return {
         /** Unpause (paused games refuse moves) and use a short prompt timeout. */
         async setup(settings = {}) {
             if (game.paused) game.togglePause(false, { broadcast: true });
+            // midi-next's hub answers requests inline while it runs: these tests drive the module's own dialogs
+            CONFIG.debug.midiInbox = false;
             for (const [k, v] of Object.entries({ promptTimeout: 30, confirmTarget: 'unlessHostile', ...settings })) await game.settings.set(MOD, k, v);
         },
         async restore() {
@@ -104,6 +107,7 @@ export function sandbox() {
             }
             for (const [k, v] of Object.entries(snap.settings)) await game.settings.set(MOD, k, v);
             if (game.paused !== snap.paused) game.togglePause(snap.paused, { broadcast: true });
+            CONFIG.debug.midiInbox = snap.inbox;
             await wait(300);
             const extra = game.messages.filter(m => !snap.msgs.has(m.id) && !m.getFlag(TEST_FLAG, 'marker')).map(m => m.id);
             if (extra.length) await ChatMessage.deleteDocuments(extra);

@@ -47,6 +47,16 @@ release it with your reaction.
 - **When it lapses:** the "Readied" effect shows on the token and ends at the start of the actor's next turn (dnd5e's *start of target's turn*).
 - **Cancelling:** delete the effect, or use Cancel on the chat card.
 
+## With midi-qol 15
+
+With midi-qol 15 (midi-next), the module readies and releases through midi's deferred uses, and midi watches the trigger:
+
+- **Paying:** the Ready action is spent through midi's action ledger. The release spends the reaction; it is refused, and the action stays readied, while the reaction is already spent. midi holds a readied spell's concentration and lapses it.
+- **Range triggers:** no zone. midi stops a mover in the first space within the distance (entering) or the last space before it (leaving), in or out of combat, with no GM needed.
+- **The prompt:** midi asks the owner once, with this module's wording and target list. While midi's hub is running, the question is answered in the hub's inbox (Release at each creature in reach, or Hold), with a way to this module's dialog.
+
+With midi-qol 14 or without midi, everything works as described above.
+
 ## Requirements
 
 - **Required:** Foundry v14 and dnd5e 6.

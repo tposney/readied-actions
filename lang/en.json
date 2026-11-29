@@ -81,6 +81,7 @@
       "Question": "Release {action} with your reaction?",
       "ReactionUsed": "You have already used your reaction this round.",
       "Release": "Release",
+      "ReleaseAt": "Release at {name}",
       "Hold": "Hold",
       "Target": "Target",
       "MyTargets": "My current targets ({count})",
