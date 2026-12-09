@@ -8,6 +8,7 @@
 - New triggers: moves near you, comes to a place (clicked on the map), is attacked (released at the attacker).
 - A trigger needs the readier to perceive the creature (midi's senses, else core's detection modes).
 - With midi-next: pushes and teleports set off movement triggers once they land; a mover on another level is ignored. "midi-qol 15" wording corrected to midi-next (14.20).
+- With midi-next: the armed use is caught at midi's use.preTargeting point (no libWrapper conflict warning), activity triggers come from midi's use.completed fact (no deprecation warnings), and midi's lapse alone ends the readied effect (no "does not exist" error from two deletes).
 - Tests 3.6–3.9 (moves, place, teleport, unseen) and 4.7 (attacked).
 
 ## 0.1.0
