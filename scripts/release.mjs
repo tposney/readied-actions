@@ -201,8 +201,10 @@ export async function midiPromptHandler(data, request) {
     if (!effect) return { release: false };
     const trigger = data.subject ? fromUuidSync(data.subject, { strict: false }) : null;
     // worded as the module words it, from what midi saw
-    const key = { enters: 'enter', leaves: 'leave' }[data.on] ?? data.on;
-    const reason = key && trigger ? t(`Reason.${key}`, { name: trigger.name, distance: data.within ?? '', units: trigger.parent?.grid.units ?? '', action: data.item ?? '' }) : data.reason;
+    // a place is midi's "enters" at a point: worded from the readied data
+    const key = readiedData(effect)?.trigger === 'place' ? 'place' : { enters: 'enter', leaves: 'leave' }[data.on] ?? data.on;
+    const victim = data.attacked ? fromUuidSync(data.attacked, { strict: false })?.name ?? '' : '';
+    const reason = key && trigger ? t(`Reason.${key}`, { name: trigger.name, victim, distance: data.within ?? '', units: trigger.parent?.grid.units ?? '', action: data.item ?? '' }) : data.reason;
     // the hub's inbox when it shows the question, else the module's own dialog
     const inline = await inboxRelease(request, effect, trigger, reason);
     const answer = inline !== undefined ? inline : await confirmRelease(effect, trigger, reason);

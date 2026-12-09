@@ -13,7 +13,10 @@ export function registerReadyingTests(quench) {
                 this.timeout(20000);
                 const eff = await readyFor('actor1', 'Longsword', { trigger: 'enter', distance: 5 });
                 assert.equal(eff.name, 'Readied: Longsword');
-                assert.equal(eff.duration.expiry, 'targetStart', 'lapses at the start of the next turn');
+                const deferredId = eff.flags['readied-actions'].readied.deferredId;
+                // midi-next lapses its readied use at the next turn (the effect goes with it); otherwise dnd5e's expiry
+                if (deferredId) assert.equal(MidiQOL.deferred.list().find(use => use.id === deferredId)?.options?.lapse, 'turnStart', 'midi lapses it at the start of the next turn');
+                else assert.equal(eff.duration.expiry, 'targetStart', 'lapses at the start of the next turn');
                 assert.equal(eff.showIcon, CONST.ACTIVE_EFFECT_SHOW_ICON.ALWAYS);
                 if (eff.flags['readied-actions'].readied.midiWatched) {
                     // midi-next watches the move itself: no zone

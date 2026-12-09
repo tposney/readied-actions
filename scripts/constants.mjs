@@ -7,10 +7,13 @@ export const t = (key, data) => data
 
 export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 
-/** Triggers by kind; `range` ones use a region around the readied token. */
+/** Triggers by kind; `range` ones use a region (around the readied token, or around a `place` chosen on the map). */
 export const TRIGGERS = {
     enter: { range: true },
     leave: { range: true },
+    moves: { range: true },
+    place: { range: true, place: true },
+    attacked: {},
     turnStart: {},
     turnEnd: {},
     attack: {},

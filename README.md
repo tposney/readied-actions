@@ -11,9 +11,10 @@ release it with your reaction.
 - **From the sheet:** right-click an item and choose **Ready**.
 - **From a list:** right-click the HUD hourglass for a short searchable list of equipped weapons, prepared spells and action features, favourites first.
 - **The trigger dialog then asks:**
-  - **The trigger:** a creature comes within, or leaves, a distance of you; it starts or ends its turn; it attacks, casts a spell or does anything; or you release it yourself.
+  - **The trigger:** a creature comes within, leaves, or moves within a distance of you; it comes to a place you choose on the map (after Ready, click the space; the distance is from that space, 0 for the space itself); it starts or ends its turn; it attacks, casts a spell or does anything; it is attacked (the readied action is then released at the attacker); or you release it yourself.
   - **The distance:** starts at the action's reach (melee reach, touch, a self-centred area's size, or normal range); you can change it.
-  - **The creature:** hostile, any, an ally, or the creature you have targeted.
+  - **The creature:** hostile, any, an ally, or the creature you have targeted. For "is attacked" this is the creature attacked.
+  - **Perceiving it:** a trigger is something you perceive. A creature you can't see or otherwise sense (invisible, out of sight) doesn't set it off.
   - **Confirm target:** "unless it is hostile" (the default, set in the settings), always, or never.
 
 ## Paying
@@ -28,7 +29,7 @@ release it with your reaction.
 
 ## When it triggers
 
-- **Range triggers:** use a zone attached to the token, visible only to the GM. Core stops the moving creature at the zone's edge, and its movement waits while you decide.
+- **Range triggers:** use a zone attached to the token (or at the chosen place), visible only to the GM. Core stops the moving creature at the zone's edge, and its movement waits while you decide. "Moves near you" asks after each step the creature takes inside the zone.
 - **The prompt:**
   - goes to the readied creature's player if they are viewing the scene, otherwise to the GM;
   - closes as "Hold" after the timeout in the settings;
@@ -44,18 +45,19 @@ release it with your reaction.
 
 ## Ending
 
-- **When it lapses:** the "Readied" effect shows on the token and ends at the start of the actor's next turn (dnd5e's *start of target's turn*).
+- **When it lapses:** the "Readied" effect shows on the token and ends at the start of the actor's next turn (dnd5e's *start of target's turn*; with midi-next, midi lapses it then).
 - **Cancelling:** delete the effect, or use Cancel on the chat card.
 
-## With midi-qol 15
+## With midi-next
 
-With midi-qol 15 (midi-next), the module readies and releases through midi's deferred uses, and midi watches the trigger:
+With midi-next (midi-qol 14.20 or later), the module readies and releases through midi's deferred uses, and midi watches the trigger:
 
 - **Paying:** the Ready action is spent through midi's action ledger. The release spends the reaction; it is refused, and the action stays readied, while the reaction is already spent. midi holds a readied spell's concentration and lapses it.
-- **Range triggers:** no zone. midi stops a mover in the first space within the distance (entering) or the last space before it (leaving), in or out of combat, with no GM needed.
+- **Range triggers:** no zone. midi stops a mover in the first space within the distance (entering, or coming to the place) or the last space before it (leaving), and a "moves near you" mover before its first step, in or out of combat, with no GM needed. A mover on another level is ignored, as is one the readier can't perceive (midi's senses).
+- **Pushes and teleports:** a creature pushed, pulled or teleported into, out of or within the distance is asked about once it has landed (the move isn't stopped: it isn't the creature's own).
 - **The prompt:** midi asks the owner once, with this module's wording and target list. While midi's hub is running, the question is answered in the hub's inbox (Release at each creature in reach, or Hold), with a way to this module's dialog.
 
-With midi-qol 14 or without midi, everything works as described above.
+With midi-qol 14.7 or earlier, or without midi, everything works as described above.
 
 ## Requirements
 

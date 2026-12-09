@@ -55,6 +55,28 @@ export function registerTurnTests(quench) {
                 await clickIn('.readied-prompt', 'hold');
             });
 
+            it('4.7 an ally being attacked prompts, released at the attacker', async function () {
+                await testMessage('4.7', 'an ally being attacked prompts, released at the attacker');
+                this.timeout(40000);
+                if (!midiActive()) this.skip();
+                const combat = await startCombat('actor1', 'Orc2');
+                await readyFor('actor1', 'Longsword', { trigger: 'attacked', who: 'ally' });
+                await combat.nextTurn();
+                const orc = doc('Orc2').actor;
+                const attack = orc.items.find(i => i.system.activities?.some(a => a.type === 'attack')).system.activities.find(a => a.type === 'attack');
+                await MidiQOL.completeActivityUse(attack, { midiOptions: { targetUuids: [doc('actor2').uuid], workflowOptions: { targetConfirmation: 'none' } } }, { configure: false }, {});
+                const prompt = await findDialog('.readied-prompt');
+                assert.include(prompt?.element.textContent ?? '', 'Orc2 attacked actor2 with');
+                assert.isTrue(await clickIn('.readied-prompt', 'release'), 'released');
+                // the newest Longsword use of actor1's, once midi has set its targets
+                const released = () => [...MidiQOL.Workflow.workflows.values()].filter(w => w.item?.name === 'Longsword' && w.actor === doc('actor1').actor).at(-1);
+                await until(() => released()?.targets?.size, { timeout: 10000 });
+                assert.ok(released(), 'the readied Longsword was used');
+                assert.deepEqual([...released().targets].map(t => t.name), ['Orc2'], 'at the attacker');
+                await until(() => !readied('actor1'), { timeout: 10000 });
+                assert.notOk(readied('actor1'), 'the readied action ended with its release');
+            });
+
             it('4.4 a release off-turn spends the reaction but is not an opportunity attack', async function () {
                 await testMessage('4.4', 'a release off-turn spends the reaction but is not an opportunity attack');
                 this.timeout(40000);

@@ -22,7 +22,8 @@
       "Cancel": "Cancel",
       "EndConcentration": "Holding the spell needs your concentration, which ends your current concentration. Continue?",
       "Search": "Search",
-      "Confirm": "Confirm target"
+      "Confirm": "Confirm target",
+      "PlaceHint": "After Ready, click the place on the map. Within 0 means its own space."
     },
     "Trigger": {
       "enter": {
@@ -32,6 +33,18 @@
       "leave": {
         "Label": "Leaves range",
         "Summary": "When {who} leaves {distance} {units}."
+      },
+      "moves": {
+        "Label": "Moves near you",
+        "Summary": "When {who} moves within {distance} {units}."
+      },
+      "place": {
+        "Label": "Comes to a place",
+        "Summary": "When {who} comes within {distance} {units} of the chosen place."
+      },
+      "attacked": {
+        "Label": "Is attacked",
+        "Summary": "When {who} is attacked; released at the attacker."
       },
       "turnStart": {
         "Label": "Starts its turn",
@@ -69,6 +82,9 @@
     "Reason": {
       "enter": "{name} has come within {distance} {units}.",
       "leave": "{name} is leaving {distance} {units}.",
+      "moves": "{name} is moving within {distance} {units}.",
+      "place": "{name} has come to the place.",
+      "attacked": "{name} attacked {victim} with {action}.",
       "turnStart": "{name} starts its turn.",
       "turnEnd": "{name} ends its turn.",
       "attack": "{name} attacked with {action}.",
@@ -104,6 +120,8 @@
       "NoToken": "A range trigger needs the creature's token on the scene.",
       "NoRegion": "No GM is connected, so the range trigger isn't watched.",
       "Gone": "That readied action has ended.",
+      "PickPlace": "Click the place on the map (right-click to cancel).",
+      "NoPlace": "No place was chosen, so nothing is readied.",
       "Armed": "{name}'s next action will be readied.",
       "Disarmed": "{name} is no longer readying an action.",
       "SelectToken": "Select one of your tokens first.",

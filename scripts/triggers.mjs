@@ -29,6 +29,39 @@ function tokenDistance(a, b) {
 }
 
 /**
+ * Can the readier perceive the creature? A readied trigger is a circumstance it perceives. With midi, midi's senses
+ * (sight, the other detection modes); without, core's detection modes from the readier's vision. A readier without
+ * sight, or one not drawn on this client, perceives everything.
+ */
+export function perceives(readier, other) {
+    if (!readier || !other) return true;
+    if (midiActive() && MidiQOL.canSense) {
+        if (!readier.object || !other.object) return true;
+        return MidiQOL.canSense(readier, other, ['all'], { forceVision: true });
+    }
+    const observer = readier.object, target = other.object;
+    if (!observer || !target || !observer.hasSight) return true;
+    try {
+        const source = observer.vision ?? (() => {
+            const detached = new CONFIG.Canvas.visionSourceClass({ sourceId: `${observer.sourceId}.readied`, object: observer });
+            detached.initialize(observer._getVisionSourceData());
+            return detached;
+        })();
+        const config = canvas.visibility._createVisibilityTestConfig(target.center, { tolerance: target.w / 4, object: target });
+        const modes = Array.isArray(readier.detectionModes) ? readier.detectionModes : Object.entries(readier.detectionModes ?? {}).map(([id, m]) => ({ id, ...m }));
+        for (const mode of [{ id: 'basicSight', enabled: true, range: readier.sight?.range ?? null }, ...modes]) {
+            if (mode.enabled === false) continue;
+            const detection = CONFIG.Canvas.detectionModes[mode.id];
+            if (detection?.testVisibility(source, mode, config)) return true;
+        }
+        return false;
+    } catch (err) {
+        console.warn('readied-actions | perception check', err);
+        return true;
+    }
+}
+
+/**
  * Can the readied activity reach the trigger creature? Areas centred on the readier are not
  * checked; a described action has nothing to check.
  */
@@ -83,21 +116,27 @@ export class ReadiedTriggerBehavior extends foundry.data.regionBehaviors.RegionB
         const { StringField } = foundry.data.fields;
         return {
             effectUuid: new StringField({ required: true, blank: false }),
-            mode: new StringField({ required: true, initial: 'enter', choices: { enter: 'READIED.Trigger.enter.Label', leave: 'READIED.Trigger.leave.Label' } })
+            mode: new StringField({ required: true, initial: 'enter', choices: { enter: 'READIED.Trigger.enter.Label', leave: 'READIED.Trigger.leave.Label', moves: 'READIED.Trigger.moves.Label', place: 'READIED.Trigger.place.Label' } })
         };
     }
 
     static async _onMoveIn(event) {
-        if (this.mode === 'enter') await this._onBoundary(event, 'enter');
+        if (['enter', 'place', 'moves'].includes(this.mode)) await this._onBoundary(event, this.mode);
     }
 
     static async _onMoveOut(event) {
         if (this.mode === 'leave') await this._onBoundary(event, 'leave');
     }
 
+    /** Moving inside the zone: a "moves" trigger (core raises it after each step taken inside) */
+    static async _onMoveWithin(event) {
+        if (this.mode === 'moves') await this._onBoundary(event, 'moves');
+    }
+
     static events = {
         [CONST.REGION_EVENTS.TOKEN_MOVE_IN]: this._onMoveIn,
-        [CONST.REGION_EVENTS.TOKEN_MOVE_OUT]: this._onMoveOut
+        [CONST.REGION_EVENTS.TOKEN_MOVE_OUT]: this._onMoveOut,
+        [CONST.REGION_EVENTS.TOKEN_MOVE_WITHIN]: this._onMoveWithin
     };
 
     /** Runs on the mover's client, the only one that may pause the movement. */
@@ -106,7 +145,7 @@ export class ReadiedTriggerBehavior extends foundry.data.regionBehaviors.RegionB
         const effect = fromUuidSync(this.effectUuid, { strict: false });
         const data = readiedData(effect);
         const token = event.data.token;
-        if (!data || data.midiWatched || !matches(data, readierToken(data), token)) return;
+        if (!data || data.midiWatched || !matches(data, readierToken(data), token) || !perceives(readierToken(data), token)) return;
         if (pending.has(effect.uuid)) return;
         const resume = event.data.movement ? token.pauseMovement() : null;
         try {
@@ -129,9 +168,9 @@ export function onTurnChange(combat, prior, current) {
     for (const effect of readiedOnScene(scene)) {
         const data = readiedData(effect);
         const readier = readierToken(data);
-        if (data.trigger === 'turnEnd' && matches(data, readier, ended)) {
+        if (data.trigger === 'turnEnd' && matches(data, readier, ended) && perceives(readier, ended)) {
             requestRelease(effect, ended, t('Reason.turnEnd', { name: ended.name }));
-        } else if (data.trigger === 'turnStart' && matches(data, readier, started)) {
+        } else if (data.trigger === 'turnStart' && matches(data, readier, started) && perceives(readier, started)) {
             requestRelease(effect, started, t('Reason.turnStart', { name: started.name }));
         }
     }
@@ -143,29 +182,50 @@ const ACTIVITY_TRIGGERS = {
     use: () => true
 };
 
-/** Activity triggers, on the client that used the activity, once it has resolved. */
-export function onActivityUsed(activity, token) {
+/**
+ * Activity triggers, on the client that used the activity, once it has resolved. "Is attacked" matches each creature
+ * attacked, and is released at the attacker.
+ */
+export function onActivityUsed(activity, token, targets = []) {
     if (!activity || !token?.parent) return;
     for (const effect of readiedOnScene(token.parent)) {
         const data = readiedData(effect);
+        const readier = readierToken(data);
+        if (data.trigger === 'attacked') {
+            if (activity.type !== 'attack' || !perceives(readier, token)) continue;
+            const victim = targets.find(target => matches(data, readier, target));
+            if (victim) requestRelease(effect, token, t('Reason.attacked', { name: token.name, victim: victim.name, action: activity.item?.name ?? activity.name }));
+            continue;
+        }
         const test = ACTIVITY_TRIGGERS[data.trigger];
-        if (!test?.(activity) || !matches(data, readierToken(data), token)) continue;
+        if (!test?.(activity) || !matches(data, readier, token) || !perceives(readier, token)) continue;
         const key = activity.type === 'attack' ? 'attack' : activity.item?.type === 'spell' ? 'cast' : 'use';
         requestRelease(effect, token, t(`Reason.${key}`, { name: token.name, action: activity.item?.name ?? activity.name }));
     }
 }
 
+/** A token set's member as a TokenDocument (midi 14.6.9+ sets hold TokenDocuments; older ones Tokens) */
+const asDocument = (member) => member instanceof TokenDocument ? member : member?.document ?? null;
+
 export function registerActivityHooks() {
-    if (midiActive()) {
+    // midi-next: the use.completed fact, on the client of the user who made the use
+    if (midiActive() && MidiQOL.facts?.register) {
+        MidiQOL.facts.register('use.completed', `${MODULE_ID}.activityTriggers`, (fact) => {
+            const activity = fact.activityUuid ? fromUuidSync(fact.activityUuid, { strict: false }) : null;
+            const token = fact.tokenUuid ? fromUuidSync(fact.tokenUuid, { strict: false }) : null;
+            const targets = (fact.targets ?? []).map(uuid => fromUuidSync(uuid, { strict: false })).filter(Boolean);
+            onActivityUsed(activity, token, targets);
+        }, { on: 'user' });
+    } else if (midiActive()) {
         Hooks.on('midi-qol.RollComplete', (workflow) => {
-            const token = workflow.token?.document ?? workflow.token;
-            onActivityUsed(workflow.activity, token);
+            const targets = [...(workflow.targets ?? [])].map(asDocument).filter(Boolean);
+            onActivityUsed(workflow.activity, asDocument(workflow.token), targets);
         });
     } else {
         Hooks.on('dnd5e.postUseActivity', (activity) => {
             const actor = activity.actor;
             const token = actor?.isToken ? actor.token : actor?.getActiveTokens(false, true)[0];
-            onActivityUsed(activity, token);
+            onActivityUsed(activity, token, [...game.user.targets].map(target => target.document));
         });
     }
 }

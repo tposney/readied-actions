@@ -1,9 +1,9 @@
 /**
  * Arm, then use: once an actor is armed, its next activity use is readied instead of used.
  *
- * With midi the use is caught by wrapping each activity class's `use`, so midi's workflow (target
- * and range checks, preTargeting macros) never starts. Without midi, `dnd5e.preUseActivity` comes
- * before the usage dialog and any spending, which is early enough.
+ * With midi-next the use is caught at midi's first use point (use.preTargeting); with an older midi by wrapping each
+ * activity class's `use`. Either way the use never gets to midi's target and range checks or its preTargeting macros.
+ * Without midi, `dnd5e.preUseActivity` comes before the usage dialog and any spending, which is early enough.
  */
 
 import { MODULE_ID, t, midiActive, reportFailure } from './constants.mjs';
@@ -59,6 +59,14 @@ function capture(activity) {
 }
 
 export function registerCapture() {
+    // midi-next: the use's first point, before its targets are worked out (ahead of onUse macros); cancelled, the use never starts
+    const interception = midiActive() ? globalThis.MidiQOL?.interception : null;
+    if (interception?.register && interception.useOrder) {
+        interception.register('use.preTargeting', `${MODULE_ID}.capture`, (point) => {
+            if (capture(point.workflow?.activity)) point.cancel();
+        }, { priority: interception.useOrder.onUse + 100 });
+        return;
+    }
     if (midiActive() && globalThis.libWrapper) {
         const seen = new Set();
         for (const [type, config] of Object.entries(CONFIG.DND5E.activityTypes)) {

@@ -88,6 +88,60 @@ export function registerMovementTests(quench) {
                 await clickIn('.readied-prompt', 'hold');
                 await moving;
             });
+
+            it('3.6 a hostile moving near the readier triggers "moves near you"', async function () {
+                await testMessage('3.6', 'a hostile moving near the readier triggers "moves near you"');
+                this.timeout(30000);
+                // Orc2 starts adjacent, below actor1, and steps left: still within 10 ft
+                await readyFor('actor1', 'Longsword', { trigger: 'moves', distance: 10 });
+                const moving = startMove('Orc2', 3500, 1900);
+                const prompt = await findDialog('.readied-prompt');
+                assert.ok(prompt, 'prompt shown');
+                assert.include(prompt.element.textContent, 'Orc2 is moving within 10 ft');
+                await clickIn('.readied-prompt', 'hold');
+                await moving;
+                assert.deepEqual([doc('Orc2').x, doc('Orc2').y], [3500, 1900], 'movement finished after Hold');
+            });
+
+            it('3.7 a hostile coming to the chosen place triggers "comes to a place", far from the readier', async function () {
+                await testMessage('3.7', 'a hostile coming to the chosen place triggers "comes to a place", far from the readier');
+                this.timeout(30000);
+                // the space (3300, 1900), between Orc1 (3200, 1900) and actor1's row; Orc1 walks through it
+                const eff = await readyFor('actor1', 'Longsword', { trigger: 'place', distance: 0, place: { x: 3350, y: 1950, elevation: 0, level: doc('actor1').level ?? null } });
+                assert.ok(eff.flags['readied-actions'].readied.place, 'the place is recorded');
+                const moving = startMove('Orc1', 3400, 1900);
+                const prompt = await findDialog('.readied-prompt');
+                assert.ok(prompt, 'prompt shown');
+                assert.include(prompt.element.textContent, 'Orc1 has come to the place');
+                await clickIn('.readied-prompt', 'hold');
+                await moving;
+            });
+
+            it('3.8 midi-next: a creature teleported into reach is asked about once it lands, not stopped', async function () {
+                await testMessage('3.8', 'midi-next: a creature teleported into reach is asked about once it lands, not stopped');
+                this.timeout(30000);
+                if (!midiActive() || !MidiQOL.deferred?.watchesTriggers) this.skip();
+                await readyFor('actor1', 'Longsword', { trigger: 'enter', distance: 5 });
+                const orc = doc('Orc1');
+                await orc.move([{ x: 3500, y: 1800, action: 'displace' }], { method: 'api' });
+                const prompt = await findDialog('.readied-prompt');
+                assert.ok(prompt, 'prompt shown');
+                assert.deepEqual([orc.x, orc.y], [3500, 1800], 'it landed before the question');
+                await clickIn('.readied-prompt', 'hold');
+            });
+
+            it('3.9 a creature the readier can\'t perceive (invisible) doesn\'t trigger', async function () {
+                await testMessage('3.9', 'a creature the readier can\'t perceive (invisible) doesn\'t trigger');
+                this.timeout(30000);
+                const reader = doc('actor1');
+                if (!reader.sight?.enabled) this.skip();
+                await doc('Orc1').actor.toggleStatusEffect('invisible', { active: true });
+                await wait(500);
+                await readyFor('actor1', 'Longsword', { trigger: 'enter', distance: 5 });
+                await startMove('Orc1', 3500, 1800);
+                assert.notOk(await findDialog('.readied-prompt', { timeout: 2000 }), 'no prompt');
+                assert.ok(readied('actor1'), 'still readied');
+            });
         });
     });
 }
