@@ -211,7 +211,9 @@ export function registerActivityHooks() {
     // midi-next: the use.completed fact, on the client of the user who made the use
     if (midiActive() && MidiQOL.facts?.register) {
         MidiQOL.facts.register('use.completed', `${MODULE_ID}.activityTriggers`, (fact) => {
-            const activity = fact.activityUuid ? fromUuidSync(fact.activityUuid, { strict: false }) : null;
+            // the activity as the use ran it (its workflow), else the item's own
+            const activity = (fact.workflowId ? MidiQOL.Workflow.cardView?.(fact.workflowId)?.activity : null)
+                ?? (fact.activityUuid ? fromUuidSync(fact.activityUuid, { strict: false }) : null);
             const token = fact.tokenUuid ? fromUuidSync(fact.tokenUuid, { strict: false }) : null;
             const targets = (fact.targets ?? []).map(uuid => fromUuidSync(uuid, { strict: false })).filter(Boolean);
             onActivityUsed(activity, token, targets);
