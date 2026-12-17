@@ -44,7 +44,6 @@
     "styles/readied.css"
   ],
   "socket": true,
-  "license": "LICENSE",
   "languages": [
     {
       "lang": "en",
@@ -52,6 +51,11 @@
       "path": "lang/en.json"
     }
   ],
-  "manifest": "https://www.dropbox.com/scl/fi/9y3t9bl0ncw40xv5tc309/module.json?rlkey=juttgoyihbt4kdhp6faikufbm&dl=1",
-  "download": "https://www.dropbox.com/scl/fi/6oe0mt95nfa3thmbpmdcq/readied-actions.zip?rlkey=pazeu4rzyojrg3osjv767glpn&dl=1"
+  "url": "https://github.com/tposney/readied-actions",
+  "bugs": "https://github.com/tposney/readied-actions/issues",
+  "readme": "https://github.com/tposney/readied-actions/blob/midi-next/README.md",
+  "changelog": "https://github.com/tposney/readied-actions/blob/midi-next/CHANGELOG.md",
+  "license": "LICENSE",
+  "manifest": "https://github.com/tposney/readied-actions/releases/download/latest-next-beta/module.json",
+  "download": "https://github.com/tposney/readied-actions/releases/download/v{{version}}/readied-actions-v{{version}}.zip"
 }

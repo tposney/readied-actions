@@ -10,7 +10,12 @@ or without midi-qol.
 
 ## Installation
 
-In Foundry, *Install Module* and paste the module's manifest URL.
+In Foundry, *Install Module* and paste the manifest URL:
+
+    https://github.com/tposney/readied-actions/releases/download/latest-next-beta/module.json
+
+It is published on the same beta line as midi-qol 14.20 (`latest-next-beta`): Foundry offers its later releases to
+those who installed from this URL.
 
 ## Readying
 
@@ -81,7 +86,15 @@ More on midi-next and its companion modules: the
 - **`dev/readied-actions-tests/`:** the Quench suite, a separate development module.
   - **Setup:** symlink it into the world's `Data/modules`, enable it with Quench, and make "test scene" active. Foundry finds new module folders only when the server starts.
   - **Behaviour:** each test restores the world afterwards. Tests needing midi-qol are skipped without it.
-- **`npm run package`:** builds `dist/readied-actions.zip` with only the released files. Tests, `dev/`, `build/` and `docs/` stay out.
+
+
+## Releasing
+
+As midi-qol: raise `version` in `package.json` (and `module.json`'s), add the changelog entry, then
+`npm run release` (writes `package/module.json` and `package/readied-actions-v<version>.zip`), commit `package/`, and
+`npm run tag`. The tag starts `.github/workflows/release.yml`: the GitHub release for the version and the
+`latest-next-beta` manifest. A line that isn't a beta is also published to foundryvtt.com (the `foundry`
+environment's `FOUNDRY_API_TOKEN`).
 
 ## Licence
 
