@@ -2,7 +2,7 @@
   "id": "readied-actions",
   "title": "Readied Actions",
   "description": "The Ready action for D&D 5e: choose what to do and what sets it off, hold a readied spell with concentration, and get a prompt when the trigger happens. Movement into range stops at the edge while you decide.",
-  "version": "0.2.0",
+  "version": "14.20.0",
   "compatibility": {
     "minimum": "14",
     "verified": "14"

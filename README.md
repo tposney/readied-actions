@@ -5,6 +5,13 @@ The Ready action for D&D 5e (2024) on Foundry v14 and dnd5e 6.
 Choose what you will do and what sets it off. When the trigger happens, you are asked whether to
 release it with your reaction.
 
+Version 14.20.0 is the first release, alongside midi-qol 14.20.0 (midi-next). It also works with earlier midi-qol 14.x
+or without midi-qol.
+
+## Installation
+
+In Foundry, *Install Module* and paste the module's manifest URL.
+
 ## Readying
 
 - **Readying the next action:** click the hourglass on the token HUD, or use the "Ready the next action" keybinding. The next weapon, spell or feature you use is readied instead of used, from anywhere: the sheet, the hotbar, Token Action HUD.
@@ -57,13 +64,16 @@ With midi-next (midi-qol 14.20 or later), the module readies and releases throug
 - **Pushes and teleports:** a creature pushed, pulled or teleported into, out of or within the distance is asked about once it has landed (the move isn't stopped: it isn't the creature's own).
 - **The prompt:** midi asks the owner once, with this module's wording and target list. While midi's hub is running, the question is answered in the hub's inbox (Release at each creature in reach, or Hold), with a way to this module's dialog.
 
-With midi-qol 14.7 or earlier, or without midi, everything works as described above.
+With earlier midi-qol 14.x, or without midi, everything works as described above.
 
 ## Requirements
 
 - **Required:** Foundry v14 and dnd5e 6.
-- **Recommended:** midi-qol, which runs the release as a workflow, spends the reaction and cleans up the held concentration. With midi, the armed use is caught through libWrapper, which midi requires; without midi, through dnd5e's `preUseActivity`.
-- **Needed for range triggers:** a GM must be connected, because only GMs can create regions with behaviours.
+- **Recommended:** midi-qol, which runs the release as a workflow, spends the reaction and cleans up the held concentration; midi-qol 14.20.0 or later (midi-next) for the section above. With midi-next, the armed use is caught at midi's `use.preTargeting` point; with earlier midi through libWrapper, which midi requires; without midi, through dnd5e's `preUseActivity`.
+- **Needed for range triggers without midi-next:** a GM must be connected, because only GMs can create regions with behaviours.
+
+More on midi-next and its companion modules: the
+[midi-qol wiki](https://github.com/tposney/midi-qol/wiki/midi-next-Companion-Modules).
 
 ## Development
 
@@ -72,3 +82,7 @@ With midi-qol 14.7 or earlier, or without midi, everything works as described ab
   - **Setup:** symlink it into the world's `Data/modules`, enable it with Quench, and make "test scene" active. Foundry finds new module folders only when the server starts.
   - **Behaviour:** each test restores the world afterwards. Tests needing midi-qol are skipped without it.
 - **`npm run package`:** builds `dist/readied-actions.zip` with only the released files. Tests, `dev/`, `build/` and `docs/` stay out.
+
+## Licence
+
+MIT (LICENSE).
